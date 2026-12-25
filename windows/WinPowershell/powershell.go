@@ -491,14 +491,14 @@ var hostSwitches = map[string]hostSwitch{
 var hostLabel = map[string]string{"powershell": "Windows PowerShell 5.1 (powershell)", "pwsh": "PowerShell 7 (pwsh)"}
 
 // checkHostArgs takes only the switches of hostSwitches that exe (the executable input) takes, by their
-// full name as -Name or /Name, each with its value as -Name:value or on the next line.
+// full name as -Name or /Name, each with its value on the next line.
 func checkHostArgs(exe string, args []string) error {
 	for i := 0; i < len(args); i++ {
 		a := args[i]
 		if a[0] != '-' && a[0] != '/' {
 			return fmt.Errorf("the input arguments holds %q, a value that follows no switch taking one; PowerShell would run it as the command", a)
 		}
-		name, val, hasVal := strings.Cut(a[1:], ":")
+		name, _, hasVal := strings.Cut(a[1:], ":")
 		sw, ok := hostSwitches[strings.ToLower(name)]
 		if !ok {
 			return fmt.Errorf("the input arguments holds %q; give only these switches, by their full name, one per line: %s", a, allowedNames(exe))
@@ -509,14 +509,19 @@ func checkHostArgs(exe string, args []string) error {
 		switch {
 		case hasVal && !sw.value:
 			return fmt.Errorf("the input arguments gives %s a value; it takes none", sw.name)
-		case hasVal && val == "":
-			return fmt.Errorf("the input arguments holds %s with no value after the colon", sw.name)
-		case !hasVal && sw.value:
+		case hasVal:
+			// powershell.exe 5.1 does not split -Name:value, so the whole line would be run as the command.
+			return fmt.Errorf("the input arguments holds %q; give the value of %s on the next line, not after a colon", a, sw.name)
+		case sw.value:
 			// The task's own -EncodedCommand comes next, so a missing value would take it.
 			if i+1 == len(args) || args[i+1][0] == '-' || args[i+1][0] == '/' {
-				return fmt.Errorf("the input arguments holds %s with no value; give it as %s:value or on the next line", sw.name, sw.name)
+				return fmt.Errorf("the input arguments holds %s with no value; give it on the next line", sw.name)
 			}
 			i++
+			// An older engine such as -Version 2.0 lacks the logging and language limits of 5.1.
+			if sw.name == "-Version" && args[i] != "5.1" && args[i] != "5" {
+				return fmt.Errorf("the input arguments gives -Version the value %q; only 5.1 or 5 is taken", args[i])
+			}
 		}
 	}
 	return nil

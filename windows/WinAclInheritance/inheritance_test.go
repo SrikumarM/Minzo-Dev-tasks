@@ -61,7 +61,27 @@ var (
 	userRX    = ace{Type: 0, Flags: oici, Mask: 0x1200A9, SID: sidUser}
 	systemDup = ace{Type: 0, Flags: oici, Mask: 0x1F01FF, SID: sidSystem}
 	adminsDup = ace{Type: 0, Flags: oici, Mask: 0x1F01FF, SID: sidAdmins}
+
+	deny        = ace{Type: 1, Flags: oici, Mask: 0x1F01FF, SID: sidUser}
+	inheritOnly = ace{Type: 0, Flags: oici | flagInheritOnly, Mask: 0x1F01FF, SID: sidUser}
 )
+
+func TestGrants(t *testing.T) {
+	for _, tt := range []struct {
+		entries []ace
+		want    bool
+	}{
+		{nil, false},
+		{[]ace{deny, inheritOnly}, false},
+		{[]ace{{Type: 5, Flags: oici, Raw: []byte{5}}}, false},
+		{[]ace{deny, userRX}, true},
+		{[]ace{{Type: 0, Flags: flagInherited, Mask: 1, SID: sidSystem}}, true},
+	} {
+		if got := grants(tt.entries); got != tt.want {
+			t.Errorf("grants(%v) = %v, want %v", tt.entries, got, tt.want)
+		}
+	}
+}
 
 func folder(t *testing.T, s security) (string, *fakeObjects) {
 	t.Helper()
@@ -168,13 +188,13 @@ func TestFile(t *testing.T) {
 func TestRawEntryCopied(t *testing.T) {
 	task.Out = io.Discard
 	raw := ace{Type: 5, Flags: flagInherited | oici, Raw: []byte{5, flagInherited | oici, 8, 0, 1, 2, 3, 4}}
-	dir, f := folder(t, security{Entries: []ace{raw}})
+	dir, f := folder(t, security{Entries: []ace{raw, parentEntries[0]}}) // the allow entry keeps the list from being refused
 	setInputs(t, map[string]string{"path": dir, "reorganize": "true"})
 	if err := run(&task.Run{}, f); err != nil {
 		t.Fatal(err)
 	}
 	got := f.sec[dir].Entries
-	if len(got) != 1 || got[0].Flags != oici || got[0].Raw == nil {
+	if len(got) != 2 || got[0].Flags != oici || got[0].Raw == nil {
 		t.Errorf("got %+v", got)
 	}
 }
@@ -190,6 +210,11 @@ func TestEmptyListRefused(t *testing.T) {
 	}{
 		{"defaults", "false", security{Entries: parentEntries}, "set reorganize=true to keep the 2 inherited"},
 		{"nothing to keep", "true", security{}, "inherits no entries to keep"},
+		// Deny and inherit-only entries allow no one on the folder itself.
+		{"own deny and inherit-only only", "false", security{Entries: append([]ace{deny, inheritOnly}, parentEntries...)}, "set reorganize=true to keep the 2 inherited"},
+		{"inherits inherit-only only", "true", security{Entries: []ace{{Type: 0, Flags: flagInherited | inheritOnly.Flags, Mask: 0x1F01FF, SID: sidUser}}},
+			"would leave its access list with no entry that allows access to it, shutting everyone out; add an explicit entry that allows access first"},
+		{"own deny, inherits nothing to keep", "false", security{Entries: []ace{deny}}, "; add an explicit entry that allows access first"},
 	} {
 		for _, checkOnly := range []bool{false, true} {
 			dir, f := folder(t, tt.before)

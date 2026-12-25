@@ -344,9 +344,7 @@ func run(r *task.Run, a agent) error {
 	if err != nil {
 		return err
 	}
-	if failed > 0 {
-		return fmt.Errorf("%d of %d updates failed; see the log and the failureHResult of each in resultFile", failed, len(pending))
-	}
+	// The restart comes before the failure check: the updates that did install still need it.
 	switch {
 	case !o.reboot || o.state != "installed":
 	case r.CheckOnly && len(pending) > 0:
@@ -355,6 +353,9 @@ func run(r *task.Run, a agent) error {
 		// The agent restarts the machine once the job's result is sent (docs/logging-commands.md).
 		lg.log("The updates need a restart: the agent restarts the machine after this job ends")
 		machine.Ask(0, 0, "Restart after Windows updates")
+	}
+	if failed > 0 {
+		return fmt.Errorf("%d of %d updates failed; see the log and the failureHResult of each in resultFile", failed, len(pending))
 	}
 	return nil
 }

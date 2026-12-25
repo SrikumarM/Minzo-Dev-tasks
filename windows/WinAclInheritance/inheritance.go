@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 
 	"minzo.dev/plugins/internal/task"
 	"minzo.dev/plugins/windows/internal/check"
@@ -25,6 +26,14 @@ type ace struct {
 }
 
 func (a ace) inherited() bool { return a.Flags&flagInherited != 0 }
+
+const flagInheritOnly = 0x08 // INHERIT_ONLY_ACE: the entry applies to children only
+
+// grants tells whether an entry allows access on the object itself: an allow entry (type 0) that is
+// not inherit-only. Deny, inherit-only and other entries alone leave everyone but the owner shut out.
+func grants(entries []ace) bool {
+	return slices.ContainsFunc(entries, func(e ace) bool { return e.Type == 0 && e.Flags&flagInheritOnly == 0 })
+}
 
 // security is the access list of a file or folder. NullDACL is an object with no access list at all,
 // which lets everyone in; Protected is an access list that does not inherit.
@@ -123,14 +132,17 @@ func run(r *task.Run, o objects) error {
 			explicit = append(explicit, e)
 		}
 	}
-	// An empty access list shuts everyone out but the owner; refuse it rather than lock the path.
-	if len(explicit) == 0 {
-		hint := fmt.Sprintf("set reorganize=true to keep the %d inherited entries as its own, or add explicit entries first", len(inherited))
-		if reorganize {
-			hint = "it inherits no entries to keep; add explicit entries first"
+	// A list that allows no one on the path itself shuts everyone out but the owner; refuse it rather than lock the path.
+	if !grants(explicit) {
+		hint := "add an explicit entry that allows access first"
+		switch {
+		case !reorganize && grants(inherited):
+			hint = fmt.Sprintf("set reorganize=true to keep the %d inherited entries as its own, or %s", len(inherited), hint)
+		case reorganize && len(inherited) == 0:
+			hint = "it inherits no entries to keep; " + hint
 		}
 		return fmt.Errorf("turning inheritance off for %s with the inputs state=absent and reorganize=%t would leave its access list "+
-			"with no entries, shutting everyone out; %s", path, reorganize, hint)
+			"with no entry that allows access to it, shutting everyone out; %s", path, reorganize, hint)
 	}
 	return r.Change(what, func() error { return o.SetDACL(path, explicit, true) })
 }

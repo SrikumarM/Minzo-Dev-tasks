@@ -225,7 +225,7 @@ func TestErrors(t *testing.T) {
 }
 
 // reboot true asks the agent for a restart only when updates were installed and need one, and
-// never in a check-only run or one that failed.
+// never in a check-only run; one failed update does not hold back the restart the others need.
 func TestReboot(t *testing.T) {
 	needs := func([]string, bool) applied {
 		return applied{RebootRequired: true, Updates: []outcome{{ID: "u1", Downloaded: true, Installed: true}, {ID: "u3", Downloaded: true, Installed: true}}}
@@ -248,13 +248,17 @@ func TestReboot(t *testing.T) {
 		{"not needed", map[string]string{"reboot": "true"}, nil, false, false, ""},
 		{"downloaded only", map[string]string{"reboot": "true", "state": "downloaded"}, needs, false, false, ""},
 		{"checkOnly", map[string]string{"reboot": "true"}, needs, true, false, "Would restart the machine"},
-		{"an update failed", map[string]string{"reboot": "true"}, partly, false, false, ""},
+		// The update that installed still needs the restart; the step fails all the same.
+		{"an update failed", map[string]string{"reboot": "true"}, partly, false, true, "the agent restarts the machine after this job ends"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			var out bytes.Buffer
 			task.Out = &out
 			setInputs(t, tc.in)
-			run(&task.Run{CheckOnly: tc.checkOnly}, &fake{found: offer(), result: tc.result})
+			err := run(&task.Run{CheckOnly: tc.checkOnly}, &fake{found: offer(), result: tc.result})
+			if (err != nil) != (tc.name == "an update failed") {
+				t.Fatalf("err %v", err)
+			}
 			if got := strings.Count(out.String(), "##mz[task.restart"); got != map[bool]int{true: 1}[tc.restart] ||
 				tc.restart && !strings.Contains(out.String(), line) || !strings.Contains(out.String(), tc.out) {
 				t.Fatalf("%d restart lines, output:\n%s", got, out.String())

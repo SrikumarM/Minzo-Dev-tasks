@@ -425,7 +425,7 @@ func TestHostArguments(t *testing.T) {
 	for _, a := range []string{"-c", "-Command", "/command", "-e", "-ec", "-EncodedCommand", "-f", "-File", "--file", "-NoExit",
 		"-nop", "-NonI", "-ex", "-ExecutionPolicy:Bypass", "-", "/", "-InputFormat", "-o", "-cwa", "-ep", "-ea", "-if", "-of", "-i",
 		"-CommandWithArgs", "-config", "-St", "--Sta", "-/Sta", "-Sta:x", "-Mta:", "5.1", "Hidden", "Write-Output INJECTED",
-		"-Version 5.1", "-WindowStyle", "-WindowStyle:", "-Sta Write-Output"} {
+		"-Version 5.1", "-WindowStyle", "-WindowStyle:", "-Sta Write-Output", "-WindowStyle:Hidden;Write-Output INJECTED;#"} {
 		for _, exe := range []string{"powershell", "pwsh"} {
 			if err := checkHostArgs(exe, []string{a}); err == nil || !strings.Contains(err.Error(), "the input arguments") {
 				t.Errorf("%s %q: err %v, want one naming the input arguments", exe, a, err)
@@ -438,9 +438,15 @@ func TestHostArguments(t *testing.T) {
 		want string // empty: allowed
 	}{
 		{"powershell", []string{"-Sta", "-Version", "5.1"}, ""},
-		{"powershell", []string{"/sta", "-MTA", "-version:5.1", "/WindowStyle:Hidden", "-PSConsoleFile", `C:\x.psc1`, "-ConfigurationName", "x"}, ""},
-		{"pwsh", []string{"-Login", "-SettingsFile", `C:\s.json`, "-WorkingDirectory:C:\\w", "-CustomPipeName", "p", "-ConfigurationFile", `C:\c.pssc`}, ""},
-		{"pwsh", []string{"-Sta", "-WindowStyle", "Hidden", "-ConfigurationName:x"}, ""},
+		{"powershell", []string{"/sta", "-MTA", "-version", "5", "/WindowStyle", "Hidden", "-PSConsoleFile", `C:\x.psc1`, "-ConfigurationName", "x"}, ""},
+		{"pwsh", []string{"-Login", "-SettingsFile", `C:\s.json`, "-WorkingDirectory", `C:\w`, "-CustomPipeName", "p", "-ConfigurationFile", `C:\c.pssc`}, ""},
+		{"pwsh", []string{"-Sta", "-WindowStyle", "Hidden", "-ConfigurationName", "x"}, ""},
+		{"powershell", []string{"-version:5.1"}, `"-version:5.1"; give the value of -Version on the next line, not after a colon`},
+		{"powershell", []string{"/WindowStyle:Hidden"}, "not after a colon"},
+		{"pwsh", []string{"-WorkingDirectory:C:\\w"}, "not after a colon"},
+		{"powershell", []string{"-WindowStyle:Hidden;Write-Output INJECTED;#"}, "give the value of -WindowStyle on the next line"},
+		{"powershell", []string{"-Version", "2.0"}, `-Version the value "2.0"; only 5.1 or 5 is taken`},
+		{"powershell", []string{"-Version", "2"}, "only 5.1 or 5 is taken"},
 		{"powershell", []string{"-Version", "-Sta"}, "-Version with no value"},
 		{"powershell", []string{"-Sta", "5.1"}, `"5.1", a value that follows no switch`},
 		{"powershell", []string{"-Version", "5.1", "Write-Output INJECTED"}, "a value that follows no switch"},
