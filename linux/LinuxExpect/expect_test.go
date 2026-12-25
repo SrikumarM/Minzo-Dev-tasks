@@ -147,8 +147,9 @@ func TestTimeout(t *testing.T) {
 }
 
 func TestTimeoutCountsFromEachAnswer(t *testing.T) {
-	s := script(t, `sleep 0.6; printf 'Q: '; read a; sleep 0.6; printf 'Q: '; read b; sleep 0.6; echo ok`)
-	r := try(t, false, "command", s, "responses", "Q: x", "timeout", "1")
+	// each gap is 2s, under the 3s timeout, while the whole run (6s) is over it; wide margins so a busy machine still passes
+	s := script(t, `sleep 2; printf 'Q: '; read a; sleep 2; printf 'Q: '; read b; sleep 2; echo ok`)
+	r := try(t, false, "command", s, "responses", "Q: x", "timeout", "3")
 	if r.err != nil || !strings.Contains(r.output("stdout"), "ok") {
 		t.Fatalf("err %v stdout %q", r.err, r.output("stdout"))
 	}
