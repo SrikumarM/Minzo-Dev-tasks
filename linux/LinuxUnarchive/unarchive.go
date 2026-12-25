@@ -12,6 +12,7 @@ import (
 	"fmt"
 	"io"
 	"io/fs"
+	"math"
 	"net/url"
 	"os"
 	"path"
@@ -144,14 +145,23 @@ func download(in inputs, dir string) (string, error) {
 	if err != nil {
 		return "", fmt.Errorf("download the input src: %w", err)
 	}
+	// The download may take the temp folder's file system up to the same budget as the extracted files.
+	s, err := freeSpace(dir)
+	if err != nil {
+		return "", fmt.Errorf("read the free space of the temp folder %s: %w", dir, err)
+	}
+	limit := int64(min(s.budget(), math.MaxInt64-1)) // off Linux the budget is unlimited, past int64
 	p := filepath.Join(dir, "archive")
 	f, err := os.Create(p)
 	if err != nil {
 		return "", err
 	}
-	_, err = io.CopyBuffer(f, resp.Body, make([]byte, in.bufSize))
+	n, err := io.CopyBuffer(f, io.LimitReader(resp.Body, limit+1), make([]byte, in.bufSize))
 	if cerr := f.Close(); err == nil {
 		err = cerr
+	}
+	if err == nil && n > limit {
+		err = fmt.Errorf("it is larger than the %d bytes it may take: the temp folder's file system has %d bytes free and must keep 5%% of it or 1 GiB free", limit, s.free)
 	}
 	if err != nil {
 		return "", fmt.Errorf("download the input src: %w", err)
@@ -181,31 +191,51 @@ type plan struct {
 	free, budget, written uint64 // free bytes at the start, how many of them files may take, and how many they took
 }
 
-// freeSpace reads the free and total bytes of dir's file system; tests replace it.
+// space is what a file system has: free bytes an unprivileged user may write, its size, its block size (never
+// 0), and its total and free inodes (files 0: the file system does not count them).
+type space struct{ free, total, bsize, files, ffree uint64 }
+
+// freeSpace reads dir's file system; tests replace it.
 var freeSpace = statFree
 
-// checkSpace sets the budget the written files may take, leaving 5% of the file system or 1 GiB free, whichever
-// is smaller, and refuses an archive whose files to write already declare more.
+// budget is how many of the free bytes may be taken, leaving 5% of the file system or 1 GiB free, whichever is smaller.
+func (s space) budget() uint64 {
+	if keep := min(s.total/20, 1<<30); s.free > keep {
+		return s.free - keep
+	}
+	return 0
+}
+
+// checkSpace sets the budget the written entries may take and refuses an archive whose entries to write
+// already need more: each takes its size rounded up to whole blocks plus one block for its inode and folder
+// entry (a folder or link one block), and one inode.
 func (p *plan) checkSpace(dir string) error {
-	free, total, err := freeSpace(dir)
+	s, err := freeSpace(dir)
 	if err != nil {
 		return fmt.Errorf("read the free space of dest: %w", err)
 	}
-	p.free = free
-	if keep := min(total/20, 1<<30); free > keep {
-		p.budget = free - keep
-	}
-	declared := uint64(0)
+	// shortcut: free space is checked on dest's own file system only, check each mount when nested mounts under dest matter.
+	p.free, p.budget = s.free, s.budget()
+	bs := max(s.bsize, 1)
+	declared, entries := uint64(0), uint64(0)
 	for _, n := range p.order {
 		it := p.items[n]
-		if !it.write || it.e.typ != 'f' {
+		if !it.write {
 			continue
 		}
-		size := uint64(it.e.size) // back to the zip's own unsigned size; tar sizes are never negative
-		if size > p.budget-declared {
-			return fmt.Errorf("the archive's files to write, up to %s, declare more than the %d bytes they may take: dest's file system has %d bytes free and must keep 5%% of it or 1 GiB free; nothing is extracted", it.e.raw, p.budget, free)
+		size := uint64(0)
+		if it.e.typ == 'f' {
+			size = uint64(it.e.size) // back to the zip's own unsigned size; tar sizes are never negative
 		}
-		declared += size
+		need := size/bs + 1 + min(size%bs, 1) // in blocks
+		// The size is compared too, so a lying zip size cannot pass by overflowing the sum.
+		if size > p.budget-declared || need > (p.budget-declared)/bs {
+			return fmt.Errorf("the archive's entries to write, up to %s, need more than the %d bytes they may take (each its size rounded up to %d-byte blocks, plus one block): dest's file system has %d bytes free and must keep 5%% of it or 1 GiB free; nothing is extracted", it.e.raw, p.budget, bs, s.free)
+		}
+		declared += need * bs
+		if entries++; s.files != 0 && entries > s.ffree {
+			return fmt.Errorf("the archive has more entries to write, up to %s, than the %d free inodes of dest's file system; nothing is extracted", it.e.raw, s.ffree)
+		}
 	}
 	return nil
 }

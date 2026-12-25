@@ -71,9 +71,13 @@ func run(r *task.Run, root string, cmd runner) error {
 	if local {
 		add, mod, del = "lgroupadd", "lgroupmod", "lgroupdel"
 	}
-	// change runs tool with args; a missing tool fails before r.Change, so nothing is reported as changed.
+	// change runs tool with args; a non-root run or a missing tool fails before r.Change, so nothing is
+	// reported as changed.
 	change := func(what, tool string, args ...string) error {
 		if !r.CheckOnly {
+			if euid() != 0 {
+				return fmt.Errorf("needs root: run the agent as root to %s", what)
+			}
 			if _, err := lookPath(tool); err != nil {
 				return missingTool(tool)
 			}

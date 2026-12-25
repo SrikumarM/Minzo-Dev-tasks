@@ -77,6 +77,8 @@ func TestInvalid(t *testing.T) {
 		{"metalink not a URL", w("METALINK", "x"), "input metalink"},
 		{"mirrorlist ftp without host", w("MIRRORLIST", "ftp://"), "input mirrorlist"},
 		{"gpgkey not a URL", w("GPGKEY", "https://k.example.com/a, /etc/key"), "input gpgkey"},
+		{"gpgkey over http", w("GPGKEY", "http://k.example.com/KEY"), "not a URL starting with https:// or file://"},
+		{"gpgkey over ftp", w("GPGKEY", "https://k.example.com/a\nftp://k.example.com/KEY"), "not a URL starting with https:// or file://"},
 		{"gpgcakey not a URL", w("GPGCAKEY", "key"), "input gpgcakey"},
 		{"include relative", w("INCLUDE", "extra.conf"), "input include"},
 		{"include dot dot", w("INCLUDE", "/etc/../x"), "input include"},

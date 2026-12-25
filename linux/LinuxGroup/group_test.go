@@ -112,8 +112,29 @@ func TestRunErrors(t *testing.T) {
 	}
 }
 
-// The tests run on fakes, so every tool is found unless a test says otherwise.
-func init() { lookPath = func(name string) (string, error) { return "/usr/sbin/" + name, nil } }
+// The tests run on fakes, so every tool is found and the agent is root unless a test says otherwise.
+func init() {
+	lookPath = func(name string) (string, error) { return "/usr/sbin/" + name, nil }
+	euid = func() int { return 0 }
+}
+
+// A non-root run fails before the change is recorded: changed stays false and no tool runs.
+func TestNotRoot(t *testing.T) {
+	task.Out = io.Discard
+	t.Setenv("INPUT_NAME", "app")
+	defer func(old func() int) { euid = old }(euid)
+	euid = func() int { return 1000 }
+	f := &fake{}
+	r := &task.Run{}
+	err := run(r, fakeRoot(t), f.run)
+	if err == nil || !strings.Contains(err.Error(), "needs root") || r.Changed || len(f.calls) != 0 {
+		t.Errorf("err %v, changed %v, calls %q", err, r.Changed, f.calls)
+	}
+	r = &task.Run{CheckOnly: true} // checkOnly needs no root
+	if err := run(r, fakeRoot(t), f.run); err != nil || !r.Changed {
+		t.Errorf("checkOnly: err %v, changed %v", err, r.Changed)
+	}
+}
 
 func TestCommandFails(t *testing.T) {
 	task.Out = io.Discard

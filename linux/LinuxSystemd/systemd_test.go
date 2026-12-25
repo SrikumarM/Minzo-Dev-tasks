@@ -51,7 +51,7 @@ func (f *fake) run(args ...string) (result, error) {
 			"\nUnitFileState=" + u.file + "\nMainPID=" + map[bool]string{true: "42", false: "0"}[u.active == "active"] +
 			"\nExecStart={ path=/bin/x ; argv[]=/bin/x --token t0ken-arg ; ignore_errors=no ; start_time=[n/a] ; stop_time=[n/a] ; pid=0 ; code=(null) ; status=0/0 }" +
 			"\nExecStartPreEx={ path=/bin/pre ; argv[]=/bin/pre pre-s3cret ; flags= ; start_time=[n/a] } { path=/bin/pre2 ; argv[]=/bin/pre2 ; flags=ignore-failure }" +
-			"\nExecMainPID=42\nEnvironment=DB_PASSWORD=s3cret\n"}, nil
+			"\nExecMainPID=42\nEnvironment=DB_PASSWORD=s3cret\nOptions=rw,username=app,password=m0unt-pw\n"}, nil
 	case "is-enabled":
 		if u == nil {
 			return result{Err: "Failed to get unit file state for " + name + ": No such file or directory\n", Code: 1}, nil
@@ -308,6 +308,9 @@ func TestOutputs(t *testing.T) {
 	}
 	if _, ok := props["Environment"]; ok || strings.Contains(log, "s3cret") {
 		t.Errorf("the unit's Environment reached the outputs: %v\n%s", props, log)
+	}
+	if _, ok := props["Options"]; ok || strings.Contains(string(b)+log, "m0unt-pw") {
+		t.Errorf("the mount options reached the outputs: %v\n%s", props, log)
 	}
 	// Command arguments may hold secrets too: only the program paths reach the outputs.
 	if s := string(b) + log; strings.Contains(s, "t0ken-arg") || strings.Contains(s, "pre-s3cret") {

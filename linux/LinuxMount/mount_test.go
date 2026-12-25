@@ -192,6 +192,20 @@ func TestRunErrors(t *testing.T) {
 			t.Errorf("checkOnly: changed %v, %v", changed, err)
 		}
 	})
+	// An fstab the agent cannot write fails before r.Change, so nothing is reported as changed.
+	t.Run("fstab not writable", func(t *testing.T) {
+		defer func(old func(string) bool) { writable = old }(writable)
+		writable = func(string) bool { return false }
+		m := newMachine(t, header)
+		m.euid = 1000
+		setInputs(t, "PATH", "/mnt/data", "SRC", "/dev/sdb1", "FSTYPE", "ext4", "STATE", "present")
+		if changed, err := m.run(t, false); err == nil || !strings.Contains(err.Error(), "needs root") || changed || m.read(t) != header {
+			t.Errorf("err %v, changed %v, fstab %q", err, changed, m.read(t))
+		}
+		if changed, err := m.run(t, true); err != nil || !changed { // checkOnly needs no root
+			t.Errorf("checkOnly: changed %v, %v", changed, err)
+		}
+	})
 	t.Run("missing tool", func(t *testing.T) {
 		m := newMachine(t, header)
 		m.dirs["/mnt/data"] = true

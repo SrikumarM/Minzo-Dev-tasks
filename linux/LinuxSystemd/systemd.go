@@ -328,6 +328,7 @@ func (s *system) status(o opts, sc func(...string) []string) (map[string]string,
 func report(o opts, u map[string]string) error {
 	// A unit's Environment= often holds passwords or tokens; outputs reach the server and later jobs.
 	delete(u, "Environment")
+	delete(u, "Options") // a mount unit's options, which may hold password=...
 	// So do the arguments of ExecStart, ExecStop and the other command properties: keep the programs only.
 	for k, v := range u {
 		if strings.HasPrefix(k, "Exec") && strings.Contains(v, "argv[]=") {

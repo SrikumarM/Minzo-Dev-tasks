@@ -6,6 +6,7 @@ package main
 import (
 	"errors"
 	"fmt"
+	"os"
 	"os/exec"
 	"strings"
 
@@ -16,8 +17,11 @@ func main() {
 	task.Main(func(r *task.Run) error { return run(r, "/", command) })
 }
 
-// lookPath finds a tool on PATH; tests replace it.
-var lookPath = exec.LookPath
+// lookPath finds a tool on PATH and euid is the agent's user id; tests replace them.
+var (
+	lookPath = exec.LookPath
+	euid     = os.Geteuid
+)
 
 // missingTool is the error for a tool that is not on PATH.
 func missingTool(name string) error {

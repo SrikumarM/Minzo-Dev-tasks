@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
 id: 1adb71c1-85f0-40bb-911a-005f590b4c49
 name: LinuxYumRepository
-version: 1.0.1
+version: 1.0.2
 friendlyName: Linux yum repository
 description: Keep one repository section in a dnf or yum .repo file with the given settings, or remove it, leaving the rest of the file as it is.
 category: Deploy
@@ -48,7 +48,7 @@ inputs:
   - name: gpgkey
     type: multiLine
     label: Signing key URLs
-    helpMarkDown: URLs of the public keys packages are signed with, one per line or separated by commas, such as file:///etc/pki/rpm-gpg/RPM-GPG-KEY-example.
+    helpMarkDown: URLs of the public keys packages are signed with, one per line or separated by commas, such as file:///etc/pki/rpm-gpg/RPM-GPG-KEY-example. Only https and file URLs, so the keys cannot be swapped on the way.
   - name: repoGpgcheck
     type: boolean
     label: Check metadata signatures

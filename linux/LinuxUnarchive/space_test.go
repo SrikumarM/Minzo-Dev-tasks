@@ -6,8 +6,11 @@ import (
 	"archive/zip"
 	"bytes"
 	"compress/flate"
+	"fmt"
 	"hash/crc32"
 	"io"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"strings"
@@ -16,16 +19,16 @@ import (
 	"minzo.dev/plugins/linux/internal/negtest"
 )
 
-// fakeSpace makes dest's file system report free of total bytes free.
+// fakeSpace makes every file system report free of total bytes free, in 1-byte blocks, without inode counts.
 func fakeSpace(t *testing.T, free, total uint64) {
 	t.Helper()
-	freeSpace = func(string) (uint64, uint64, error) { return free, total, nil }
+	freeSpace = func(string) (space, error) { return space{free: free, total: total, bsize: 1}, nil }
 	t.Cleanup(func() { freeSpace = statFree })
 }
 
 func TestStatFree(t *testing.T) {
-	if free, total, err := statFree(t.TempDir()); err != nil || free == 0 || free > total {
-		t.Fatalf("free %d total %d error %v", free, total, err)
+	if s, err := statFree(t.TempDir()); err != nil || s.free == 0 || s.free > s.total || s.bsize == 0 {
+		t.Fatalf("space %+v error %v", s, err)
 	}
 }
 
@@ -41,7 +44,7 @@ func TestSpaceUpFront(t *testing.T) {
 			fakeSpace(t, 2000, 10000) // 500 must stay free, so 1500 may be written
 			before := negtest.Snapshot(t, dir)
 			changed, _, err := try(t, checkOnly)
-			if err == nil || !strings.Contains(err.Error(), "up to b, declare more than the 1500 bytes") || changed {
+			if err == nil || !strings.Contains(err.Error(), "up to b, need more than the 1500 bytes") || changed {
 				t.Fatalf("%s checkOnly %v: error %v changed %v", kind, checkOnly, err, changed)
 			}
 			if negtest.Snapshot(t, dir) != before {
@@ -118,5 +121,77 @@ func TestSpaceLyingZip(t *testing.T) {
 	t.Logf("stopped by: %v", err)
 	if left, _ := os.ReadDir(dest); len(left) != 0 {
 		t.Fatalf("left %v", left)
+	}
+}
+
+// empties is an archive of n empty files in dest, set as the task's src.
+func empties(t *testing.T, n int) (dest string) {
+	t.Helper()
+	var ents []ent
+	for i := range n {
+		ents = append(ents, ent{fmt.Sprintf("f%d", i), 'f', "", 0o644})
+	}
+	_, dest = setup(t, ents)
+	return dest
+}
+
+// Empty files declare no bytes, but each takes a block and an inode.
+func TestSpaceBlocks(t *testing.T) {
+	t.Cleanup(func() { freeSpace = statFree })
+	freeSpace = func(string) (space, error) { return space{free: 40 * 4096, bsize: 4096}, nil } // no size: nothing kept back
+	dest := empties(t, 50)
+	if changed, _, err := try(t, false); err == nil || !strings.Contains(err.Error(), "need more than the 163840 bytes") || changed {
+		t.Fatalf("error %v changed %v", err, changed)
+	}
+	if left, _ := os.ReadDir(dest); len(left) != 0 {
+		t.Fatalf("left %v", left)
+	}
+	empties(t, 30)
+	if changed, _ := mustRun(t, false); !changed {
+		t.Fatal("30 empty files in 40 blocks were not extracted")
+	}
+}
+
+func TestSpaceInodes(t *testing.T) {
+	t.Cleanup(func() { freeSpace = statFree })
+	freeSpace = func(string) (space, error) { return space{free: 1 << 30, bsize: 1, files: 100, ffree: 10}, nil }
+	empties(t, 20)
+	if changed, _, err := try(t, false); err == nil || !strings.Contains(err.Error(), "than the 10 free inodes") || changed {
+		t.Fatalf("error %v changed %v", err, changed)
+	}
+	// A file system that counts no inodes (files 0), such as btrfs, has no inode limit.
+	freeSpace = func(string) (space, error) { return space{free: 1 << 30, bsize: 1}, nil }
+	if changed, _ := mustRun(t, false); !changed {
+		t.Fatal("not extracted on a file system without inode counts")
+	}
+}
+
+// A download larger than the temp folder's budget stops, in checkOnly too, and leaves nothing behind.
+func TestSpaceDownload(t *testing.T) {
+	dir, dest := setup(t, sample)
+	data, _ := os.ReadFile(filepath.Join(dir, "a.tgz"))
+	srv := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { w.Write(data) }))
+	defer srv.Close()
+	tmp := t.TempDir()
+	t.Setenv("MZ_TEMP", tmp)
+	setInputs(t, "SRC", srv.URL+"/a.tgz", "REMOTESRC", "true", "VALIDATECERTS", "false")
+	t.Cleanup(func() { freeSpace = statFree })
+	freeSpace = func(p string) (space, error) {
+		if strings.HasPrefix(p, tmp) {
+			return space{free: 10, bsize: 1}, nil
+		}
+		return statFree(p)
+	}
+	for _, checkOnly := range []bool{false, true} {
+		changed, _, err := try(t, checkOnly)
+		if err == nil || !strings.Contains(err.Error(), "larger than the 10 bytes it may take") || changed {
+			t.Fatalf("checkOnly %v: error %v changed %v", checkOnly, err, changed)
+		}
+		if left, _ := os.ReadDir(dest); len(left) != 0 {
+			t.Fatalf("checkOnly %v: extracted %v", checkOnly, left)
+		}
+		if left, _ := os.ReadDir(tmp); len(left) != 0 {
+			t.Fatalf("checkOnly %v: left in MZ_TEMP %v", checkOnly, left)
+		}
 	}
 }

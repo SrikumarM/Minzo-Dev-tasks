@@ -316,12 +316,16 @@ func oneLine(input, v string) error {
 }
 
 // checkURL accepts an http, https, ftp or file URL, with a host where the scheme needs one, no spaces and no
-// user name or password in it.
+// user name or password in it. A signing key must come over https or from a file: over http or ftp anyone
+// on the way could swap it, and every package signed with theirs would pass.
 func checkURL(input, v string) error {
 	u, err := url.Parse(v)
 	schemes := []string{"http", "https", "ftp", "file"}
-	if input == "proxy" {
+	switch input {
+	case "proxy":
 		schemes = []string{"http", "https", "socks4", "socks4a", "socks5", "socks5h"}
+	case "gpgkey":
+		schemes = []string{"https", "file"}
 	}
 	switch {
 	case err != nil || strings.ContainsAny(v, " \t") || !slices.Contains(schemes, strings.ToLower(u.Scheme)):

@@ -180,10 +180,17 @@ func notOnPath(name string) error {
 	return fmt.Errorf("%s is not on PATH: LinuxMount needs util-linux or busybox mount and umount", name)
 }
 
-// save writes the fstab when setLine edited it; a write without rights fails as "needs root".
+// writable tells whether the agent may replace the fstab; writable_unix.go sets it, tests replace it.
+var writable = func(string) bool { return true }
+
+// save writes the fstab when setLine edited it; a write without rights fails as "needs root", checked before
+// r.Change, so a run that cannot write the file reports no change.
 func save(r *task.Run, fstab string, d *textfile.Doc, edited bool, what string) error {
 	if !edited {
 		return nil
+	}
+	if !r.CheckOnly && !writable(fstab) {
+		return fmt.Errorf("writing %s needs root: run the agent as root, or give the agent's user that file and write rights on its folder", fstab)
 	}
 	err := textfile.Save(r, fstab, d, false, what)
 	if errors.Is(err, fs.ErrPermission) {

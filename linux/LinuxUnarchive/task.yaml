@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
 id: 016efc43-58a8-462b-aed0-89f377a480fb
 name: LinuxUnarchive
-version: 1.0.2
+version: 1.0.3
 friendlyName: Linux unarchive
 description: Extract a zip, tar, .tar.gz, .tar.bz2, .tar.xz or .tar.zst archive into a folder on the agent's machine, writing only the entries that differ and never outside that folder.
 category: Deploy
