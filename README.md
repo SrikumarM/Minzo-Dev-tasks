@@ -1,6 +1,8 @@
 # Machine tasks
 
-Plugin tasks that set up the machine the agent runs on: packages, services, files, users, the registry, the firewall, disks, IIS and more. Each one is a Go program packed as a plugin bundle ([docs/plugin-sdk.md](../docs/plugin-sdk.md)) and imported like any other plugin task. They act on the agent's own machine only. There is no SSH or WinRM: to change a machine, run an agent on it.
+Plugin tasks that set up the machine the agent runs on: packages, services, files, users, the registry, the firewall, disks, IIS and more. Each one is a Go program packed as a plugin bundle ([docs/plugin-sdk.md](https://github.com/SrikumarM/Minzo-Dev/blob/main/docs/plugin-sdk.md)) and imported like any other plugin task. They act on the agent's own machine only. There is no SSH or WinRM: to change a machine, run an agent on it.
+
+The server and the agent that run these tasks live in [Minzo-Dev](https://github.com/SrikumarM/Minzo-Dev); this repository holds only the tasks.
 
 There are 162 tasks: `Play*` helpers that run on both systems, `Linux*` tasks, `Win*` tasks, and `WinIis*` tasks for IIS.
 
@@ -208,21 +210,21 @@ Some steps of a configuration script are part of the pipeline itself:
 
 | The step | In a pipeline |
 |---|---|
-| Include or import other steps, a role or a whole script | Templates with parameters ([docs/templates.md](../docs/templates.md)) |
+| Include or import other steps, a role or a whole script | Templates with parameters ([docs/templates.md](https://github.com/SrikumarM/Minzo-Dev/blob/main/docs/templates.md)) |
 | Check the arguments a set of steps takes | Typed template parameters |
-| Add a host, or group hosts | Environment resources and their tags ([docs/environments-and-approvals.md](../docs/environments-and-approvals.md)) |
-| Stop early, skip, or run only after other steps | `condition:`, `dependsOn` and stage settings ([docs/expressions.md](../docs/expressions.md)) |
-| Record numbers or a summary for the run | The `task.uploadsummary` logging command ([docs/logging-commands.md](../docs/logging-commands.md)) |
+| Add a host, or group hosts | Environment resources and their tags ([docs/environments-and-approvals.md](https://github.com/SrikumarM/Minzo-Dev/blob/main/docs/environments-and-approvals.md)) |
+| Stop early, skip, or run only after other steps | `condition:`, `dependsOn` and stage settings ([docs/expressions.md](https://github.com/SrikumarM/Minzo-Dev/blob/main/docs/expressions.md)) |
+| Record numbers or a summary for the run | The `task.uploadsummary` logging command ([docs/logging-commands.md](https://github.com/SrikumarM/Minzo-Dev/blob/main/docs/logging-commands.md)) |
 | Run a step in the background and check on it later | Steps run one after another; set `timeoutInMinutes` on a long one |
-| Wait for a machine to come back | The agent's own heartbeat, and `offlineTargets` for a deployment ([docs/deployment-strategies.md](../docs/deployment-strategies.md)) |
+| Wait for a machine to come back | The agent's own heartbeat, and `offlineTargets` for a deployment ([docs/deployment-strategies.md](https://github.com/SrikumarM/Minzo-Dev/blob/main/docs/deployment-strategies.md)) |
 | Run a raw command without the usual tools | LinuxShell: the agent needs no interpreter on the machine |
 | Ask a person to confirm | A ManualApproval or ManualPause step in a server job, or an approval on the environment |
-| Restart the machine | `LinuxReboot` or `WinReboot` (or `WinUpdates` with `reboot: true`): the agent restarts the machine after the job ends, so put the checks that need the restarted machine in a later job on the same agent ([docs/agents.md](../docs/agents.md#restarting-the-machine)). Other tasks that need a restart set the `rebootRequired` (or `restartNeeded`) output and never restart. |
+| Restart the machine | `LinuxReboot` or `WinReboot` (or `WinUpdates` with `reboot: true`): the agent restarts the machine after the job ends, so put the checks that need the restarted machine in a later job on the same agent ([docs/agents.md](https://github.com/SrikumarM/Minzo-Dev/blob/main/docs/agents.md#restarting-the-machine)). Other tasks that need a restart set the `rebootRequired` (or `restartNeeded`) output and never restart. |
 
 ## Layout
 
 ```
-plugins/
+Minzo-Dev-tasks/
   internal/task/        inputs, logging commands, the changed/checkOnly rule
   internal/textfile/    read and write a file keeping its line endings, owner, mode and ACL
   internal/...          other shared code: cmdrun, httpget, checksum, jinja, yamlite, winps, infoout, textdiff
@@ -239,8 +241,8 @@ plugins/
 ## Build and import
 
 ```bash
-bash plugins/build.sh                                   # needs Docker; writes plugins/dist/<Name>-<version>.zip
-minzo-server task import plugins/dist/LinuxService-1.0.0.zip
+bash build.sh                                   # needs Docker; writes dist/<Name>-<version>.zip
+minzo-server task import dist/LinuxService-1.0.0.zip
 ```
 
 Or upload the zip with **Import task** on **Agents > Tasks**. A version is imported once, so raise `version` in `task.yaml` for every change.

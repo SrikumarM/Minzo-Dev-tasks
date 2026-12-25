@@ -1,0 +1,4 @@
+# Store and check out text with LF line endings on every host, so task.yaml files, scripts
+# and expected outputs are byte-identical whatever core.autocrlf says.
+* text=auto eol=lf
+*.zip binary
