@@ -351,7 +351,7 @@ func run(r *task.Run, a agent) error {
 		task.Log("Would restart the machine after this job ends, if the updates need it (checkOnly)")
 	case installed > 0 && rep.RebootRequired:
 		// The agent restarts the machine once the job's result is sent (docs/logging-commands.md).
-		lg.log("The updates need a restart: the agent restarts the machine after this job ends")
+		lg.log("The updates need a restart: the agent restarts the machine after this job ends, unless the job fails")
 		machine.Ask(0, 0, "Restart after Windows updates")
 	}
 	if failed > 0 {
