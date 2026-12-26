@@ -1,0 +1,63 @@
+# SPDX-License-Identifier: Apache-2.0
+summary: >-
+  Searches one or more folders for files, folders or links that match name patterns (wildcards or regular
+  expressions), an age and a size, and returns each match with its attributes, owner, times and, for files,
+  a checksum. It can look in subfolders to a given depth, include hidden entries and follow links. Use it to
+  find old logs to clean up or to check what a deployment left behind. It changes nothing.
+needs: >-
+  A Windows agent whose account may read the folders.
+outputs:
+  changed: Always false; this task changes nothing.
+  matched: The number of entries that matched every rule, as a number.
+  examined: The number of entries looked at, as a number.
+  resultFile: The path of a JSON file with the full result, readable by later steps of the same job only.
+  json: The full result as JSON, an object with matched, examined and a files list (path, filename, extension, attributes, size, owner, creationtime, lastaccesstime and lastwritetime in Unix seconds, checksum, isdir, islnk, ishidden and more); not set when it is over 16 KiB, then read resultFile.
+examples:
+  - title: Find old log files
+    description: Find log files older than 30 days in a folder and its subfolders.
+    yaml: |
+      steps:
+        - task: WinFind@1
+          name: old
+          inputs:
+            paths: C:\apps\web\logs
+            patterns: '*.log'
+            age: 30d
+            recurse: true
+            getChecksum: false
+        - script: echo found $(old.matched) of $(old.examined)
+  - title: Find large files with a regular expression
+    description: Find dump files of at least 100 MiB whose names match a regular expression, with SHA-256 checksums.
+    yaml: |
+      steps:
+        - task: WinFind@1
+          name: dumps
+          inputs:
+            paths: |
+              C:\apps\web
+              D:\data
+            patterns: ^crash-\d+\.dmp$
+            useRegex: true
+            size: 100m
+            recurse: true
+            depth: 3
+            checksumAlgorithm: sha256
+        - script: type "$(dumps.resultFile)"
+  - title: List recently changed folders
+    description: Find folders changed in the last two hours, hidden ones included.
+    yaml: |
+      steps:
+        - task: WinFind@1
+          name: recent
+          inputs:
+            paths: C:\apps
+            fileType: directory
+            age: -2h
+            hidden: true
+        - script: echo changed folders=$(recent.matched)
+notes:
+  - A folder that is missing or cannot be read gives a warning and is skipped; the folders given are not in the result.
+  - Wildcards must match the whole name; regular expressions use RE2 syntax and match anywhere unless anchored.
+  - Names match without case unless caseSensitive is true; size is tested on files only.
+  - depth needs recurse true; 1 is the folder's own entries only.
+  - getChecksum reads every file found, which takes time on large files; files only in the cloud get none.

@@ -1,0 +1,56 @@
+# SPDX-License-Identifier: Apache-2.0
+summary: >-
+  Runs one program directly, with no shell between, so its arguments reach it exactly as written. Give the
+  command as one Windows command line (cmd) or as one argument per line (argv), which the task quotes for
+  you. A creates or removes path makes the step skip the program when it has already done its work, so a
+  pipeline can run it safely again.
+needs: >-
+  A Windows agent with the program installed; a program without a path is looked up on PATH.
+outputs:
+  changed: true when the program ran (or, with checkOnly, would have run); false when creates or removes skipped it.
+  rc: The program's exit code; 0 when skipped or with checkOnly, -1 when it did not start.
+  stdout: What the program wrote to standard output, at most the first 16 KiB; the full text is in the log.
+  stderr: What the program wrote to standard error, at most the first 16 KiB.
+  skipped: true when creates or removes stopped the program from running; false otherwise.
+  start: The local time the program started, as YYYY-MM-DD HH:MM:SS.ffffff; set only when it ran.
+  end: The time the program ended, in the same form; set only when it ran.
+  delta: How long the program ran, as H:MM:SS.ffffff; set only when it ran.
+examples:
+  - title: Run a program and read its output
+    description: Run a program and use what it printed in a later step.
+    yaml: |
+      steps:
+        - task: WinCommand@1
+          name: who
+          inputs:
+            cmd: whoami
+        - script: echo The agent runs as $(who.stdout)
+  - title: Run an installer only once
+    description: Pass arguments one per line and skip the run when the program is already installed.
+    yaml: |
+      steps:
+        - task: WinCommand@1
+          name: install
+          inputs:
+            argv: |
+              C:\deploy\setup.exe
+              /quiet
+              /log
+              C:\Logs\setup log.txt
+            creates: C:\Program Files\ExampleApp\app.exe
+        - script: echo skipped=$(install.skipped)
+  - title: Clean up when a marker exists
+    description: Run a program in a folder only when a marker file is there.
+    yaml: |
+      steps:
+        - task: WinCommand@1
+          inputs:
+            cmd: C:\tools\cleanup.exe --all
+            chdir: C:\apps\web
+            removes: C:\apps\web\cleanup.flag
+notes:
+  - Give cmd or argv, not both. A batch file or cmd.exe cannot be given in argv; use WinShell for shell features such as pipes or %NAME%.
+  - A program that exits with a code other than 0 fails the step; rc and the output are still set.
+  - checkOnly checks the inputs and the creates and removes paths, and runs nothing.
+  - outputEncodingOverride decodes stdout and stderr from another encoding, such as cp437; the log keeps the bytes as written.
+  - The task has no time limit of its own; use the step's timeoutInMinutes.

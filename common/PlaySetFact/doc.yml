@@ -1,0 +1,51 @@
+# SPDX-License-Identifier: Apache-2.0
+summary: >-
+  Sets variables from name and value pairs, so later steps of the job read them as $(name) and later jobs read
+  them as outputs of the step. Every name and value is checked before any variable is set, so a bad line sets
+  nothing. With secret, every value is masked in the log and kept out of the environment of later steps.
+needs: >-
+  Nothing beyond the agent. Runs on Linux and Windows.
+outputs:
+  changed: >-
+    Always false. Setting variables changes nothing on the machine. Each variable given is also set as an output
+    of the step with its own name, such as $(facts.version) for a step named facts.
+examples:
+  - title: Set variables line by line
+    description: The common case, name and value pairs read by later steps.
+    yaml: |
+      steps:
+        - task: PlaySetFact@1
+          name: facts
+          inputs:
+            keyValue: |
+              version: 2.4.1
+              target: staging
+        - script: echo "deploying $(version) to $(facts.target)"
+  - title: Set variables from JSON
+    description: One JSON object; a number or list is kept as compact JSON, null as empty.
+    yaml: |
+      steps:
+        - task: PlaySetFact@1
+          name: calc
+          inputs:
+            keyValue: '{"region": "kul", "replicas": 3, "zones": ["a", "b"]}'
+        - bash: echo 'replicas=$(calc.replicas) zones=$(calc.zones)'
+  - title: Set a secret value
+    description: Mask the value and map it through env to use it in a later step.
+    yaml: |
+      steps:
+        - task: PlaySetFact@1
+          name: token
+          inputs:
+            keyValue: |
+              apiToken: $(deployToken)
+            secret: true
+        - bash: ./deploy.sh
+          env:
+            API_TOKEN: $(apiToken)
+notes:
+  - A name is a letter or _ then letters, digits and _, at most 100 characters. A name given twice, or the name changed, is refused.
+  - In a line, the value is everything after the first colon, trimmed, so a value may hold more colons.
+  - Each value may be about 32 KiB, and a job's outputs together about 64 KiB.
+  - Without a step name the agent sets each output as a plain variable and adds a warning.
+  - A secret variable is not put in the environment of later steps. Map it through a step's env to use it.

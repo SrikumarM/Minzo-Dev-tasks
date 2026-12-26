@@ -1,0 +1,54 @@
+# SPDX-License-Identifier: Apache-2.0
+summary: >-
+  Reads one volume by name with docker volume inspect and passes it to later steps, changing nothing: its driver,
+  options, labels, scope and mount point. A missing volume is not an error; exists is then false. Every option
+  value and the labels that look like a credential are replaced with (hidden) before anything is set, because a
+  driver option can hold a password and the json output and the result file are readable by every later step.
+needs: >-
+  The docker CLI on PATH, and an agent user that may use the Docker daemon, or a daemon reachable through
+  dockerHost. Runs on Linux and Windows.
+outputs:
+  changed: Always false. The task only reads.
+  exists: true when the volume exists, else false.
+  resultFile: The path of a JSON file in the agent's temp folder with the whole inspect result, hidden values included as (hidden); it holds null when the volume is missing. The folder is emptied when the next job starts.
+  json: The same JSON as one line, when it fits 16 KiB after escaping; otherwise not set and only resultFile has it. null when the volume is missing.
+examples:
+  - title: Check that a volume exists
+    description: The common case, fail a later step when the volume is missing.
+    yaml: |
+      steps:
+        - task: DockerVolumeInfo@1
+          name: vol
+          inputs:
+            name: app-data
+        - bash: test "$(vol.exists)" = "true"
+  - title: Read where a volume is mounted
+    description: Read the result file with jq, which must be on the agent, in a later step of the same job.
+    yaml: |
+      steps:
+        - task: DockerVolumeInfo@1
+          name: vol
+          inputs:
+            name: app-data
+        - bash: |
+            if [ "$(vol.exists)" = "true" ]; then
+              jq -r '.Mountpoint' "$(vol.resultFile)"
+            fi
+  - title: Read a volume on a remote daemon
+    description: Talk to a daemon over TLS and check its certificate, with the client key from a secret variable.
+    yaml: |
+      steps:
+        - task: DockerVolumeInfo@1
+          name: remote
+          inputs:
+            name: db-data
+            dockerHost: tcp://10.0.0.5:2376
+            validateCerts: true
+            caPath: /srv/app/certs/ca.pem
+            clientCert: /srv/app/certs/cert.pem
+            clientKey: $(dockerClientKey)
+            timeout: 30
+notes:
+  - Shown as (hidden) - every driver option value, such as the o option of a network share, and labels that look like a credential.
+  - The name must be a volume name of at least two characters; a volume ID is not taken.
+  - checkOnly makes no difference, because the task changes nothing. Each docker command may run 60 seconds by default.

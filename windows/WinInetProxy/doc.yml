@@ -1,0 +1,53 @@
+# SPDX-License-Identifier: Apache-2.0
+summary: >-
+  Sets the proxy part of Internet Options (automatic detection, a setup script URL, a fixed proxy and its
+  bypass list) for the LAN settings or for one named dial-up or VPN connection. The inputs together are the
+  whole wanted setting: the task reads the current one, compares all four parts and writes them only when
+  any part differs. Programs that read the Internet Options proxy of that account pick up the new setting.
+needs: >-
+  A Windows agent. The setting belongs to the account the agent runs as, so run the agent as the account
+  whose proxy you want to set; no administrator rights are needed for that account's own settings.
+outputs:
+  changed: true when the proxy setting differed and was written (or, with checkOnly, would have been); false when it already matched.
+examples:
+  - title: Fixed proxy with a bypass list
+    description: Send traffic through one proxy, but reach local names and the internal domain directly.
+    yaml: |
+      steps:
+        - task: WinInetProxy@1
+          name: proxy
+          inputs:
+            autoDetect: false
+            proxy: proxy.example.com:8080
+            bypass: |
+              <local>
+              *.example.test
+              10.*
+        - script: echo "changed=$(proxy.changed)"
+  - title: Setup script for a VPN connection
+    description: Use a proxy setup script only while one named VPN connection is in use.
+    yaml: |
+      steps:
+        - task: WinInetProxy@1
+          name: vpnproxy
+          inputs:
+            autoDetect: false
+            autoConfigUrl: http://wpad.example.com/proxy.pac
+            connection: Office VPN
+  - title: Check for a direct connection
+    description: Report whether the LAN settings would need changing to use no proxy at all, without changing them.
+    yaml: |
+      steps:
+        - task: WinInetProxy@1
+          name: direct
+          inputs:
+            autoDetect: false
+            checkOnly: true
+        - script: echo "wouldChange=$(direct.changed)"
+notes:
+  - Empty inputs turn that part off, so leaving proxy empty removes a fixed proxy that is set now.
+  - autoDetect is true when not given; set it to false to turn automatic detection off.
+  - bypass needs proxy; the step fails when bypass is given alone.
+  - An agent running as LocalSystem changes LocalSystem's settings, not a signed-in person's.
+  - The connection name must match one that Internet Options lists (case does not matter); otherwise the step fails and lists the names it found.
+  - A second run with the same inputs reports changed=false.

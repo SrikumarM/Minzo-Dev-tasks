@@ -1,0 +1,51 @@
+# SPDX-License-Identifier: Apache-2.0
+summary: >-
+  Creates, updates or removes one local Windows Defender Firewall rule, found by its display name. Present
+  creates the rule or brings the settings given (direction, action, protocol, ports, addresses, ICMP types,
+  program, service, profiles, group and description) to the wanted values; settings left empty keep what the
+  rule has. The rule is read first and only the settings that differ are changed.
+needs: >-
+  A Windows agent running as administrator for a change, with Windows PowerShell and its firewall commands.
+outputs:
+  changed: true when the rule was created, changed or removed (or, with checkOnly, would have been); false otherwise.
+examples:
+  - title: Allow a web site in
+    description: Allow inbound HTTP and HTTPS on the domain and private profiles.
+    yaml: |
+      steps:
+        - task: WinFirewallRule@1
+          name: rule
+          inputs:
+            name: Example web site
+            protocol: tcp
+            localPort: 80,443
+            profiles: domain,private
+            group: Example apps
+        - script: echo changed=$(rule.changed)
+  - title: Allow ping from the internal network
+    description: Allow ICMP echo requests from one network only.
+    yaml: |
+      steps:
+        - task: WinFirewallRule@1
+          inputs:
+            name: Allow ping from LAN
+            protocol: icmpv4
+            icmpTypeCode: '8'
+            remoteIp: 10.0.0.0/8
+  - title: Check removing a rule
+    description: Report whether removing every local rule of a name would change anything.
+    yaml: |
+      steps:
+        - task: WinFirewallRule@1
+          name: rm
+          inputs:
+            name: Old app server
+            state: absent
+            checkOnly: true
+        - script: echo would-change=$(rm.changed)
+notes:
+  - When several local rules share the name, present fails and absent removes them all.
+  - Ports need protocol tcp or udp; icmpTypeCode needs icmpv4 or icmpv6.
+  - any must stand on its own in a list of ports or addresses.
+  - A new rule gets protocol, localPort and profiles of any when they are left empty.
+  - A second run with the same inputs reports changed=false.

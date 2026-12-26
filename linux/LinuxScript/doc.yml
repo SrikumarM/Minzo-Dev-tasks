@@ -1,0 +1,51 @@
+# SPDX-License-Identifier: Apache-2.0
+summary: >-
+  Runs a script file, usually one kept in the checked-out repository, with its arguments. The interpreter comes
+  from the script's first line, from executable, or is /bin/sh, so the script needs no execute permission. The
+  arguments are split as a shell would but never expanded. A creates or removes path makes the step safe to run
+  again, by skipping the script when its work is already done.
+needs: >-
+  The interpreter the script names, or the one given as executable. Nothing else beyond the agent.
+outputs:
+  changed: true when the script ran (or, with checkOnly, would have run); false when a creates or removes check skipped it.
+  rc: The script's exit code, as a number. 0 when it was skipped.
+  stdout: What the script wrote to standard output, at most 16 KiB (the full text is in the log), without trailing line breaks. Empty when skipped. Not masked.
+  stderr: What the script wrote to standard error, under the same rules as stdout.
+examples:
+  - title: Run a setup script from the repository
+    description: Runs the script once, skipping it when its marker file exists.
+    yaml: |
+      steps:
+        - checkout: self
+        - task: LinuxScript@1
+          name: setup
+          inputs:
+            cmd: scripts/setup.sh --env production
+            creates: /srv/app/.setup-done
+        - script: echo "ran=$(setup.changed) rc=$(setup.rc)"
+  - title: A Python script with a given interpreter
+    description: Runs the script with a chosen Python, in the app folder.
+    yaml: |
+      steps:
+        - task: LinuxScript@1
+          inputs:
+            cmd: tools/migrate.py --dry-run
+            executable: /usr/bin/python3
+            chdir: /srv/app
+  - title: Use what the script prints
+    description: Reads the script's output in a later step.
+    yaml: |
+      steps:
+        - task: LinuxScript@1
+          name: ver
+          inputs:
+            cmd: /srv/app/bin/print-version.sh
+        - bash: echo "deployed version $VERSION"
+          env:
+            VERSION: $(ver.stdout)
+notes:
+  - Give cmd or freeForm, not both.
+  - A relative script path is found from the working folder, not from chdir.
+  - $VAR, * and $(...) in the arguments reach the script as plain text. Use LinuxShell for shell features.
+  - A nonzero exit code fails the step. rc, stdout and stderr are set on failure too.
+  - checkOnly runs nothing and reports that the script would run. The creates and removes checks still apply.

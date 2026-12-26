@@ -1,0 +1,61 @@
+# SPDX-License-Identifier: Apache-2.0
+summary: >-
+  Keeps a Docker managed plugin, such as a volume or log driver, in the state you ask for. It finds the plugin by
+  its local name (alias, or pluginName), installs it disabled when it is missing, then enables it when asked. The
+  settings in pluginOptions are compared with the plugin's environment settings on every run; changing one on an
+  enabled plugin disables it, sets the value and enables it again.
+needs: >-
+  The docker CLI on PATH, and an agent user that may use the Docker daemon, or a daemon reachable through
+  dockerHost. Installing needs the daemon to reach the plugin's registry. Managed plugins run on Linux daemons.
+outputs:
+  changed: true when the step installed, set, enabled, disabled or removed the plugin (or, with checkOnly, would have); false otherwise.
+  plugin: The plugin as docker plugin inspect gives it, as one line of JSON, with every env setting value and every arg shown as (hidden). Empty with state absent, in a check-only run that would install it, and when the JSON is over 16 KiB.
+examples:
+  - title: Install and enable a volume plugin
+    description: The common case, a plugin installed with its permissions and one setting, then enabled.
+    yaml: |
+      steps:
+        - task: DockerPlugin@1
+          name: vol
+          inputs:
+            pluginName: registry.example.com/team/volume-plugin:1.2
+            alias: volume-plugin
+            state: enable
+            grantAllPermissions: true
+            pluginOptions: |
+              LOG_LEVEL=info
+            enableTimeout: 60
+        - bash: echo "$PLUGIN" | jq -r '.Enabled'
+          env:
+            PLUGIN: $(vol.plugin)
+  - title: Check what would change
+    description: Report a settings change without disabling or changing the plugin.
+    yaml: |
+      steps:
+        - task: DockerPlugin@1
+          name: check
+          inputs:
+            pluginName: registry.example.com/team/volume-plugin:1.2
+            alias: volume-plugin
+            pluginOptions: |
+              LOG_LEVEL=debug
+            checkOnly: true
+            diff: true
+        - script: echo "would change $(check.changed)"
+  - title: Remove a plugin that is still enabled
+    description: State absent with forceRemove removes the plugin even while it is enabled.
+    yaml: |
+      steps:
+        - task: DockerPlugin@1
+          name: rm
+          inputs:
+            pluginName: registry.example.com/team/volume-plugin:1.2
+            alias: volume-plugin
+            state: absent
+            forceRemove: true
+notes:
+  - A second run with the same inputs reports changed=false. Present leaves an installed plugin enabled or disabled as it is.
+  - Without grantAllPermissions a plugin that asks for any permission is not installed and the step fails; read what it asked for in the log first.
+  - Changing pluginName for an installed plugin does not upgrade it. A digest reference (name@sha256:...) needs an alias.
+  - Disable fails when the plugin is not installed, and absent fails on an enabled plugin unless forceRemove is true.
+  - Setting values reach the docker command line, where other local users can see them. Values that look like a credential are masked in the log and hidden in the diff, and the step warns of the command line.

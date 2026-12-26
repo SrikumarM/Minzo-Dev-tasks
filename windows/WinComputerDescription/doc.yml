@@ -1,0 +1,44 @@
+# SPDX-License-Identifier: Apache-2.0
+summary: >-
+  Sets the computer description shown in System properties and on the network, and the owner and organization
+  Windows is registered to, as winver shows them. Each value given is compared with the current one and written
+  only when it differs; an empty input keeps its value.
+needs: >-
+  A Windows agent running as administrator for a real change; checkOnly needs only read rights.
+outputs:
+  changed: true when at least one of the values changed (or, with checkOnly, would have); false otherwise.
+examples:
+  - title: Describe a build agent
+    description: Set the description shown on the network.
+    yaml: |
+      steps:
+        - task: WinComputerDescription@1
+          name: desc
+          inputs:
+            description: Build agent 3, rack B
+        - script: echo changed=$(desc.changed)
+  - title: Set the registered owner and organization
+    description: Set what winver shows, and keep the description.
+    yaml: |
+      steps:
+        - task: WinComputerDescription@1
+          inputs:
+            owner: Platform team
+            organization: Example Ltd
+  - title: Check all three values
+    description: Report whether any of the values would change, without changing them.
+    yaml: |
+      steps:
+        - task: WinComputerDescription@1
+          name: check
+          inputs:
+            description: Web server 1
+            owner: Platform team
+            organization: Example Ltd
+            checkOnly: true
+        - script: echo would-change=$(check.changed)
+notes:
+  - Give at least one of description, organization and owner.
+  - Each value is at most 256 characters.
+  - An empty input keeps the current value; this task cannot clear a value.
+  - A second run with the same inputs reports changed=false.

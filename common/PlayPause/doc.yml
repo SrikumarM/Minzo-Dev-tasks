@@ -1,0 +1,40 @@
+# SPDX-License-Identifier: Apache-2.0
+summary: >-
+  Waits a fixed time before the next step, for example to let a service warm up after a restart. It never waits
+  for keyboard input: give seconds or minutes. The start and stop times and the time waited are set as outputs.
+needs: >-
+  Nothing beyond the agent. Runs on Linux and Windows.
+outputs:
+  changed: Always false. The task never changes anything.
+  start: When the wait began, in UTC as RFC 3339, such as 2026-01-31T09:30:00Z. Not set on a check-only run.
+  stop: When the wait ended, in UTC as RFC 3339. Not set on a check-only run.
+  delta: The time waited in whole seconds, such as 30. Not set on a check-only run.
+examples:
+  - title: Wait 30 seconds
+    description: The common case, a short pause after a restart.
+    yaml: |
+      steps:
+        - task: PlayPause@1
+          name: warmup
+          inputs:
+            seconds: 30
+        - script: echo "waited $(warmup.delta) seconds, from $(warmup.start) to $(warmup.stop)"
+  - title: Wait several minutes
+    description: A longer pause given in minutes.
+    yaml: |
+      steps:
+        - task: PlayPause@1
+          inputs:
+            minutes: 5
+  - title: Try the step without waiting
+    description: A check-only run logs how long it would wait and goes on at once.
+    yaml: |
+      steps:
+        - task: PlayPause@1
+          inputs:
+            minutes: 10
+            checkOnly: true
+notes:
+  - Give seconds (1 to 86400) or minutes (1 to 1440), not both. Giving neither fails the step.
+  - The agent stays busy while it waits, and the job's timeout still applies.
+  - To wait for a person, use a manual approval or pause step in a server job instead.

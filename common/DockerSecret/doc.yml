@@ -1,0 +1,55 @@
+# SPDX-License-Identifier: Apache-2.0
+summary: >-
+  Keeps a swarm secret in the state you give. Swarm never hands secret data back, so the task stores a salted
+  PBKDF2-SHA512 hash of the value in the label dev.minzo.data-hash and checks the value against it on later
+  runs, together with the labels and template driver you give. When something differs the secret is removed
+  and created again, or, with rollingVersions, a new version name_vN is created next to the old ones and older
+  versions beyond versionsToKeep are cleaned up.
+needs: >-
+  The docker CLI on PATH, and an agent user that may use the Docker daemon. The daemon must be a swarm
+  manager. A remote daemon must be a tcp:// address; ssh:// hosts are refused. Runs on Linux and Windows.
+outputs:
+  changed: true when the step created, replaced or removed a secret (or, with checkOnly, would have); false otherwise.
+  secretId: The ID of the secret the step left in place, new or unchanged. Empty with state absent, and in a check-only run that would create one.
+  secretName: The name of that secret, the name input or with rollingVersions the newest version such as db-password_v3. Empty with state absent.
+examples:
+  - title: Create a secret from a variable
+    description: The common case, a password kept in a secret pipeline variable.
+    yaml: |
+      steps:
+        - task: DockerSecret@1
+          name: db
+          inputs:
+            name: db-password
+            data: $(dbPassword)
+            labels: |
+              app=web
+  - title: Rotate a secret with rolling versions
+    description: Create the next version from a file, keep the last two, and pass the new name on.
+    yaml: |
+      steps:
+        - task: DockerSecret@1
+          name: tls
+          inputs:
+            name: web-tls-key
+            dataSrc: /srv/app/certs/web.key
+            rollingVersions: true
+            versionsToKeep: 2
+        - script: echo "point the service at $(tls.secretName)"
+  - title: Check whether a secret would change
+    description: A check-only run that says whether the value or labels differ, changing nothing.
+    yaml: |
+      steps:
+        - task: DockerSecret@1
+          name: check
+          inputs:
+            name: db-password
+            data: $(dbPassword)
+            checkOnly: true
+        - bash: echo "secret would change $(check.changed)"
+notes:
+  - The value is masked in the log and goes to docker on standard input, never on a command line. Binary values, and text too long to mask, never reach the log either.
+  - A second run with the same value, labels and template driver reports changed false. Force true replaces the secret on every run.
+  - Docker cannot remove a secret that a service uses, so replacing one in use fails. Use rollingVersions for those. Before a replace the task creates a spare copy to check that Docker takes the new secret, so a refused one leaves the old secret in place.
+  - A secret made elsewhere has no hash label, so its value is not compared and a warning says so. Set force true to replace it.
+  - The value must be under 500 KiB. With rollingVersions, absent removes every version and fails on one a service still uses.

@@ -1,0 +1,48 @@
+# SPDX-License-Identifier: Apache-2.0
+summary: >-
+  Creates, changes or removes one local group of the agent's machine, with its description and members.
+  Members can be added, removed, or made the only members; they are compared by security id, so any way of
+  writing an account name matches. The group is read first and only what differs is changed.
+needs: >-
+  A Windows agent running as administrator for a change; reading a group needs no administrator rights.
+outputs:
+  changed: true when the group was created, removed, or had its description or members changed (or, with checkOnly, would have); false otherwise.
+examples:
+  - title: Create a group for deployers
+    description: Create a group with a description and add two members, keeping any others.
+    yaml: |
+      steps:
+        - task: WinGroup@1
+          name: grp
+          inputs:
+            name: AppDeployers
+            description: Accounts that deploy the web app
+            members: |
+              .\builder
+              EXAMPLE\deploy-team
+        - script: echo changed=$(grp.changed)
+  - title: Make the listed members the only ones
+    description: Set the exact members of a group, removing everyone else.
+    yaml: |
+      steps:
+        - task: WinGroup@1
+          inputs:
+            name: AppDeployers
+            members: EXAMPLE\deploy-team
+            membersAction: replace
+  - title: Check removing a group
+    description: Report whether removing a group would change anything.
+    yaml: |
+      steps:
+        - task: WinGroup@1
+          name: rm
+          inputs:
+            name: OldAppUsers
+            state: absent
+            checkOnly: true
+        - script: echo would-change=$(rm.changed)
+notes:
+  - A member name without a domain is looked up on this machine first; an account that is not found fails the step.
+  - Empty members keeps the members as they are; an empty description keeps the current one.
+  - To change the members of a built-in group such as Administrators with lock-out protection, use WinGroupMembership.
+  - A second run with the same inputs reports changed=false.

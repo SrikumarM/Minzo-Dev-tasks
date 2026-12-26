@@ -1,0 +1,55 @@
+# SPDX-License-Identifier: Apache-2.0
+summary: >-
+  Keeps a swarm config in the state you give. The task stores a SHA-256 hash of the data in the label
+  dev.minzo.data-hash and compares it on later runs, together with the labels and template driver you give,
+  so it never has to read the data back. When something differs the config is removed and created again,
+  or, with rollingVersions, a new version name_vN is created next to the old ones and older versions beyond
+  versionsToKeep are cleaned up.
+needs: >-
+  The docker CLI on PATH, and an agent user that may use the Docker daemon. The daemon must be a swarm
+  manager. A remote daemon must be a tcp:// address; ssh:// hosts are refused. Runs on Linux and Windows.
+outputs:
+  changed: true when the step created, replaced or removed a config (or, with checkOnly, would have); false otherwise.
+  configId: The ID of the config the step left in place, new or unchanged. Empty with state absent, and in a check-only run that would create one.
+  configName: The name of that config, the name input or with rollingVersions the newest version such as app-settings_v3. Empty with state absent.
+examples:
+  - title: Create a config from a file
+    description: The common case, a file on the agent kept as a config with a label.
+    yaml: |
+      steps:
+        - task: DockerConfig@1
+          name: nginx
+          inputs:
+            name: nginx-conf
+            dataSrc: /srv/app/nginx.conf
+            labels: |
+              app=web
+  - title: Publish a new version for a rolling update
+    description: Create the next version instead of replacing the one services use, and pass its name on.
+    yaml: |
+      steps:
+        - task: DockerConfig@1
+          name: settings
+          inputs:
+            name: app-settings
+            data: |
+              log_level=info
+              cache_size=256
+            rollingVersions: true
+            versionsToKeep: 3
+        - script: echo "services can now use $(settings.configName) ($(settings.configId))"
+  - title: Remove a config
+    description: Take the config away once no service uses it.
+    yaml: |
+      steps:
+        - task: DockerConfig@1
+          name: old
+          inputs:
+            name: nginx-conf
+            state: absent
+notes:
+  - A second run with the same data, labels and template driver reports changed false. Force true replaces the config on every run.
+  - Docker cannot remove a config that a service uses, so replacing one in use fails. Use rollingVersions for those. Before a replace the task creates a spare copy to check that Docker takes the new config, so a refused one leaves the old config in place.
+  - A config made elsewhere has no hash label, so its data is not compared and a warning says so. Set force true to replace it.
+  - The data must be under 1000 KiB, or 500 KiB on older daemons. It goes to docker on standard input. Config data is not secret, so use DockerSecret for passwords.
+  - With rollingVersions, absent removes every version and fails on one a service still uses. The cleanup of old versions instead keeps one in use, with a warning.

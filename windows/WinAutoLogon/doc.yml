@@ -1,0 +1,44 @@
+# SPDX-License-Identifier: Apache-2.0
+summary: >-
+  Turns automatic logon at start-up on for one account, or off. The password is stored as the LSA secret
+  Windows reads for automatic logon, never as a plain registry value, and a plain password value left by
+  other tools is deleted. User name, domain, password and logon count are each compared with what is stored
+  and written only when they differ.
+needs: >-
+  A Windows agent running as administrator for a real run. checkOnly needs only read rights, but without
+  administrator rights it cannot read the stored password, so it does not compare it.
+outputs:
+  changed: true when the automatic logon setting changed (or, with checkOnly, would have); false otherwise.
+examples:
+  - title: Log a kiosk account on at start-up
+    description: Turn automatic logon on for a local account, with the password from a secret variable.
+    yaml: |
+      steps:
+        - task: WinAutoLogon@1
+          name: logon
+          inputs:
+            username: .\kiosk
+            password: $(kioskPassword)
+        - script: echo changed=$(logon.changed)
+  - title: Log on three times only
+    description: Allow three automatic logons, after which Windows turns it off by itself.
+    yaml: |
+      steps:
+        - task: WinAutoLogon@1
+          inputs:
+            username: .\kiosk
+            password: $(kioskPassword)
+            logonCount: 3
+  - title: Turn automatic logon off
+    description: Turn automatic logon off and delete the stored password and logon count.
+    yaml: |
+      steps:
+        - task: WinAutoLogon@1
+          inputs:
+            state: absent
+notes:
+  - username is required with the state present; username, password and logonCount are refused with the state absent.
+  - The password is masked in the log. Leave it empty to keep the stored one.
+  - Windows counts logonCount down at each logon, so a later run reports a change while it counts; 0 removes the limit.
+  - The state absent leaves the last user name, as Windows writes it itself at each logon.
+  - The change takes effect at the next start; the task never restarts the machine.

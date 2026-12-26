@@ -1,0 +1,57 @@
+# SPDX-License-Identifier: Apache-2.0
+summary: >-
+  Creates, changes or removes one virtual directory under a site's root application or another web
+  application. It sets the folder the directory serves and the account IIS reads that folder with, either the
+  visitor's own (pass-through) or a specific user. The current settings are read first and only those that
+  differ are changed; removing the directory leaves its folder and files in place.
+needs: >-
+  A Windows agent running as administrator, also for checkOnly, with IIS installed. The site and application
+  must exist, and a local folder must exist before it is served.
+outputs:
+  changed: true when the directory was created, changed or removed (or, with checkOnly, would have been); false otherwise.
+  physicalPath: The folder the directory serves after the run; not set with the state absent.
+  connectAs: pass_through or specific_user after the run; not set with the state absent.
+  username: The account IIS connects as with specific_user, empty for pass-through; not set with the state absent.
+examples:
+  - title: Serve a folder of images
+    description: Add an images directory to a site's root application.
+    yaml: |
+      steps:
+        - task: WinIisVirtualDirectory@1
+          name: vdir
+          inputs:
+            name: images
+            site: Default Web Site
+            physicalPath: C:\inetpub\images
+        - script: echo serves $(vdir.physicalPath) changed=$(vdir.changed)
+  - title: Serve a share with a specific account
+    description: Add a directory to an application that reads a file share as a service account.
+    yaml: |
+      steps:
+        - task: WinIisVirtualDirectory@1
+          inputs:
+            name: assets
+            site: Default Web Site
+            application: shop
+            physicalPath: \\files01.example.test\web\assets
+            connectAs: specific_user
+            username: EXAMPLE\webcontent
+            password: $(webcontentPassword)
+  - title: Check removing a directory
+    description: Report whether removing a directory from IIS would change anything.
+    yaml: |
+      steps:
+        - task: WinIisVirtualDirectory@1
+          name: rm
+          inputs:
+            name: old-files
+            site: Default Web Site
+            state: absent
+            checkOnly: true
+        - script: echo would-change=$(rm.changed)
+notes:
+  - physicalPath is needed to create the directory; leave it empty later to keep the folder.
+  - connectAs specific_user needs username and password; the password is masked in the log and compared without being read back.
+  - An application's root cannot be given; change it with WinIisWebApplication.
+  - The state absent removes the directory from IIS only; its folder and files stay.
+  - A second run with the same inputs reports changed=false.

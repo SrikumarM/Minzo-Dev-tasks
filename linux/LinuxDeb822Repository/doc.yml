@@ -1,0 +1,53 @@
+# SPDX-License-Identifier: Apache-2.0
+summary: >-
+  Keeps one apt repository in the newer deb822 form, a .sources file per repository named after it. The task
+  renders the whole file from the inputs and writes it only when it differs from what is there, together with
+  the repository's signing key when signedBy is an https URL. State absent removes the .sources file and its
+  key files. It does not run apt-get update; add a LinuxApt step with updateCache for that.
+needs: >-
+  Root, for any change. A Debian or Ubuntu release whose apt reads .sources files (apt 1.1 or later).
+outputs:
+  changed: true when the .sources file or a key file was written, removed or given a new mode (or, with checkOnly, would have been); false otherwise.
+  dest: The path of the .sources file, such as /etc/apt/sources.list.d/docker-ce.sources.
+  keyFilename: The path of the key file downloaded from signedBy. Empty when signedBy is not a URL, and for state absent.
+  repo: The full text of the .sources file as the task renders it, over several lines. Empty for state absent.
+examples:
+  - title: Add a repository with its key
+    description: Downloads the signing key to /etc/apt/keyrings and writes the .sources file.
+    yaml: |
+      steps:
+        - task: LinuxDeb822Repository@1
+          name: repo
+          inputs:
+            name: Example Tools
+            uris: https://repo.example.com/apt
+            suites: trixie
+            components: main
+            signedBy: https://repo.example.com/apt/gpg.asc
+            architectures: amd64
+        - script: echo "wrote $(repo.dest) with key $(repo.keyFilename), changed=$(repo.changed)"
+  - title: Flat repository with a local keyring
+    description: A suite ending in / is an exact path and takes no components.
+    yaml: |
+      steps:
+        - task: LinuxDeb822Repository@1
+          inputs:
+            name: internal builds
+            uris: https://builds.example.test/debian
+            suites: ./
+            signedBy: /usr/share/keyrings/internal-builds.gpg
+            diff: true
+  - title: Remove a repository
+    description: Removes the .sources file and its key files.
+    yaml: |
+      steps:
+        - task: LinuxDeb822Repository@1
+          inputs:
+            name: Example Tools
+            state: absent
+notes:
+  - uris and suites are required with state present. components is required unless every suite ends in /.
+  - A key URL in signedBy must be https. The key is saved as .asc when armored and as .gpg when binary.
+  - The file name comes from name, so Example Tools becomes example-tools.sources.
+  - The task does not refresh the package lists. Follow it with LinuxApt and updateCache.
+  - A second run with the same inputs reports changed=false.

@@ -1,0 +1,51 @@
+# SPDX-License-Identifier: Apache-2.0
+summary: >-
+  Installs a Windows update from an .msu or .cab file with DISM, or removes an installed one by its package name
+  or KB number. The installed packages are read first: an update that is installed, waiting for a restart, or
+  replaced by a later one is left alone. The task never restarts the machine; it reports through
+  rebootRequired that a restart is due.
+needs: >-
+  A Windows agent running as administrator, also for checkOnly, as DISM reads the state only with it. The
+  update file must be on the agent's machine.
+outputs:
+  changed: true when the update was installed or removed (or, with checkOnly, would have been); false otherwise.
+  identifier: The DISM package name of the update, the first one when there are several; empty when none is known.
+  identifiers: A comma list of every DISM package name of the update.
+  kb: The KB number of the update, such as KB5034441, the first one when there are several; empty when none is known.
+  kbs: A comma list of every KB number of the update.
+  rebootRequired: true when a restart is needed to finish the change; false otherwise.
+examples:
+  - title: Install an update file
+    description: Install an update from an .msu file and show whether a restart is needed.
+    yaml: |
+      steps:
+        - task: WinHotfix@1
+          name: kb
+          inputs:
+            source: C:\Updates\windows10.0-kb5034441-x64.msu
+            hotfixKb: KB5034441
+        - script: echo installed=$(kb.kb) reboot=$(kb.rebootRequired)
+  - title: Remove an update by package name
+    description: Remove an installed update, named by its DISM package name.
+    yaml: |
+      steps:
+        - task: WinHotfix@1
+          inputs:
+            hotfixIdentifier: Package_for_KB5034441~31bf3856ad364e35~amd64~~19041.3920.1.0
+            state: absent
+  - title: Check for an update
+    description: Report whether an update would be removed, without removing it.
+    yaml: |
+      steps:
+        - task: WinHotfix@1
+          name: check
+          inputs:
+            hotfixKb: KB5034441
+            state: absent
+            checkOnly: true
+        - script: echo would-change=$(check.changed) packages=$(check.identifiers)
+notes:
+  - The state present needs source; with hotfixIdentifier or hotfixKb also given, they must match the file, and an installed update is found without opening it.
+  - The state absent needs hotfixIdentifier or hotfixKb; the package name is the surer of the two.
+  - An update waiting for a restart counts as done, so a second run reports changed=false.
+  - The task never restarts the machine; it warns when a restart is needed.

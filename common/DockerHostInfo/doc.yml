@@ -1,0 +1,52 @@
+# SPDX-License-Identifier: Apache-2.0
+summary: >-
+  Reads a Docker daemon with docker info and, when asked, the ls commands for containers, images, networks
+  and volumes and docker system df for disk use. It changes nothing. Use it to check that an agent can reach
+  Docker, or to find stopped containers, dangling images and disk use before a cleanup step.
+needs: >-
+  The docker CLI on PATH, and an agent user that may use the Docker daemon. A remote daemon must be a tcp://
+  address; ssh:// hosts are refused. Runs on Linux and Windows.
+outputs:
+  changed: Always false. The task only reads.
+  canTalkToDocker: true once docker info answered without errors; false when the daemon cannot be reached, and the step then fails. Not set when an input is not valid.
+  resultFile: The path of a JSON file in the job's temp folder with the same result as json, readable by later steps of the same job. Set when the step passes.
+  json: A JSON object with canTalkToDocker, hostInfo (docker info), the lists asked for (containers, images, networks, volumes, diskUsage) and truncated, the names of the lists that were cut. Not set when it is over 16 KiB; then read resultFile.
+examples:
+  - title: Check that the agent can reach Docker
+    description: Let the step fail softly and read the answer in a later step.
+    yaml: |
+      steps:
+        - task: DockerHostInfo@1
+          name: host
+          continueOnError: true
+        - script: echo "docker reachable $(host.canTalkToDocker)"
+  - title: Find stopped containers
+    description: List every exited container with a filter.
+    yaml: |
+      steps:
+        - task: DockerHostInfo@1
+          name: exited
+          inputs:
+            containers: true
+            containersAll: true
+            containersFilters: |
+              status=exited
+        - bash: cat "$(exited.resultFile)"
+  - title: Read disk use and dangling images
+    description: The disk use of each image, container and volume, and the images no tag points at, with every field the CLI gives.
+    yaml: |
+      steps:
+        - task: DockerHostInfo@1
+          name: disk
+          inputs:
+            images: true
+            imagesFilters: |
+              dangling=true
+            diskUsage: true
+            verboseOutput: true
+notes:
+  - Container commands show only the program followed by (hidden), and label values that look like a credential show as (hidden).
+  - In hostInfo, daemon labels that look like a credential are hidden, and the proxy and registry mirror addresses leave out any user part and query.
+  - Lists come from the ls commands, never from inspect, so container env values never reach the result.
+  - Each list holds at most 1000 entries or 1 MiB of CLI output. A longer list is cut with a warning and named in truncated; use the filter inputs to narrow it.
+  - Without verboseOutput only the main fields of each object are kept, such as ID, Image, Status and Names of a container.

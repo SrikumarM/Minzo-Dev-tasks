@@ -1,0 +1,49 @@
+# SPDX-License-Identifier: Apache-2.0
+summary: >-
+  Imports one certificate from a .pfx, .p12, .cer, .crt or .pem file into a Windows certificate store, or
+  removes one from it. The certificate is found by its SHA-1 thumbprint, taken from the file or given
+  directly, so nothing is written when the store already holds it (present) or does not (absent). A pfx is
+  imported with its private key; the key storage and whether the key may be exported again can be chosen.
+needs: >-
+  A Windows agent. A change in the LocalMachine location or in a service's store needs an agent running as
+  administrator; the CurrentUser location belongs to the account the agent runs as.
+outputs:
+  changed: true when the certificate was imported or removed (or, with checkOnly, would have been); false when the store was already as wanted.
+  thumbprint: The certificate's SHA-1 thumbprint as 40 upper-case hex characters, set when the step succeeds.
+examples:
+  - title: Import a site certificate with its key
+    description: Import a pfx into the machine's Personal store, with the password from a secret variable.
+    yaml: |
+      steps:
+        - task: WinCertificate@1
+          name: cert
+          inputs:
+            path: C:\deploy\web.example.com.pfx
+            password: $(pfxPassword)
+            storeLocation: LocalMachine
+            storeName: My
+        - script: echo thumbprint=$(cert.thumbprint) changed=$(cert.changed)
+  - title: Trust an internal root
+    description: Add a root certificate to the machine's Trusted Root store.
+    yaml: |
+      steps:
+        - task: WinCertificate@1
+          inputs:
+            path: C:\deploy\example-root-ca.cer
+            storeName: Root
+  - title: Remove an old certificate
+    description: Remove a certificate from the Web Hosting store by its thumbprint.
+    yaml: |
+      steps:
+        - task: WinCertificate@1
+          inputs:
+            thumbprint: 3A 5F 0C 9D 11 22 33 44 55 66 77 88 99 AA BB CC DD EE FF 00
+            storeName: WebHosting
+            state: absent
+notes:
+  - The password is masked in the log and never put on a command line; pass it from a secret variable.
+  - A pfx must hold exactly one certificate with a private key; a pem file must hold exactly one certificate.
+  - When both path and thumbprint are given, they must name the same certificate.
+  - The state absent removes the certificate only; its private key stays on the machine.
+  - Adding to CurrentUser Root is not possible from an agent, as Windows asks the signed-in user to confirm.
+  - An expired certificate is still imported, with a warning. A second run reports changed=false.

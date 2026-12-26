@@ -1,0 +1,53 @@
+# SPDX-License-Identifier: Apache-2.0
+summary: >-
+  Adds or removes members of an existing local group, or makes the listed members the only ones. Members are
+  compared by security id, so any way of writing an account name matches. The task refuses a change that would
+  lock the agent or every administrator out of the machine, and never creates or removes the group itself.
+needs: >-
+  A Windows agent running as administrator for a change; reading a group needs no administrator rights.
+outputs:
+  changed: true when at least one member was added or removed (or, with checkOnly, would have been); false otherwise.
+  added: A comma list of the members added (or that would be added); empty when none.
+  removed: A comma list of the members removed (or that would be removed); empty when none.
+  members: A comma list of the group's members after the run, as a real run would leave them.
+examples:
+  - title: Add the build account to a group
+    description: Add one account to Remote Desktop Users and keep the other members.
+    yaml: |
+      steps:
+        - task: WinGroupMembership@1
+          name: rdp
+          inputs:
+            name: Remote Desktop Users
+            members: .\builder
+        - script: echo added=$(rdp.added) members=$(rdp.members)
+  - title: Set the exact administrators
+    description: Make two accounts the only members of Administrators.
+    yaml: |
+      steps:
+        - task: WinGroupMembership@1
+          name: admins
+          inputs:
+            name: Administrators
+            members: |
+              .\Administrator
+              EXAMPLE\Server Admins
+            state: pure
+        - script: echo removed=$(admins.removed)
+  - title: Check removing a member
+    description: Report whether removing a member would change anything.
+    yaml: |
+      steps:
+        - task: WinGroupMembership@1
+          name: rm
+          inputs:
+            name: Backup Operators
+            members: EXAMPLE\old-svc
+            state: absent
+            checkOnly: true
+        - script: echo would-change=$(rm.changed)
+notes:
+  - The group must exist; use WinGroup to create it.
+  - Refused are changes that remove the agent's own account, every group through which it is an administrator, or the last member of Administrators.
+  - Members can be given as names or security ids such as S-1-5-32-545; a name without a domain is looked up on this machine first.
+  - A second run with the same inputs reports changed=false.

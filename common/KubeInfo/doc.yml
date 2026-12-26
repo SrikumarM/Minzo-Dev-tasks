@@ -1,0 +1,79 @@
+# SPDX-License-Identifier: Apache-2.0
+summary: >-
+  Use it to read objects of one kind, by name or by label and field selectors, or to wait until a rollout is
+  ready before the next step. The step runs kubectl get for exactly that kind and API version; when the
+  cluster does not serve it, apiFound is false instead of a failure. Before anything is kept, values that can
+  be credentials become (hidden), with their key names kept. It never changes the cluster.
+needs: >-
+  kubectl on PATH, and a kubeconfig, a kubernetes connection or an API server URL with a token or client
+  certificate that can get and list that kind. Runs on Linux and Windows.
+outputs:
+  changed: Always false. The task only reads.
+  apiFound: true when the cluster serves the kind in that apiVersion; false otherwise.
+  count: The number of objects found, as a number. 0 when none matches.
+  resultFile: >-
+    Path of a JSON file in the job's temp folder with apiFound and resources, the list of objects after the
+    hiding and the fields left out. The folder is emptied when the next job starts.
+  json: >-
+    The same JSON as resultFile, set only when it is at most 16 KiB. Use metadataOnly, hiddenFields or
+    selectors to keep it small.
+examples:
+  - title: Wait until a deployment is ready
+    description: The common case after a deploy. The step fails when the deployment is not ready in time.
+    yaml: |
+      steps:
+        - task: KubeInfo@1
+          name: web
+          inputs:
+            kind: Deployment
+            apiVersion: apps/v1
+            name: web
+            namespace: shop
+            wait: true
+            waitTimeout: 300
+            connection: my-cluster
+        - script: echo "found $(web.count) ready deployment"
+  - title: List running pods of an app
+    description: Read only the metadata of the pods that match a label and a field selector.
+    yaml: |
+      steps:
+        - task: KubeInfo@1
+          name: pods
+          inputs:
+            kind: Pod
+            namespace: shop
+            labelSelectors: |
+              app=web
+            fieldSelectors: |
+              status.phase=Running
+            metadataOnly: true
+            kubeconfig: /srv/kube/config
+        - bash: |
+            echo "$(pods.count) pods running"
+            echo "details in $(pods.resultFile)"
+  - title: Wait for a custom condition
+    description: Wait until a job has the Complete condition, and leave the managed fields out of the result.
+    yaml: |
+      steps:
+        - task: KubeInfo@1
+          name: job
+          inputs:
+            kind: Job
+            apiVersion: batch/v1
+            name: migrate
+            namespace: shop
+            wait: true
+            waitCondition: |
+              type: Complete
+              status: "True"
+            waitSleep: 10
+            hiddenFields: |
+              metadata.managedFields
+            connection: my-cluster
+notes:
+  - Hidden as (hidden), key names kept - every value of a Secret's data, stringData and annotations, a StorageClass's parameters, the last-applied annotation, env values, args, command items after the program, csi and flexVolume option values, and the value after = in mountOptions. ConfigMap data is not hidden.
+  - Without wait, Deployments, DaemonSets and Pods are read as they are. With wait they must be ready; with waitCondition every object must have that condition; other kinds are ready once they exist.
+  - A kind the cluster does not serve passes with apiFound false and count 0, also with wait.
+  - Over 1 MiB of kubectl output fails the step. Narrow it with namespace or selectors.
+  - Empty namespace reads every namespace when no name is given, and the context's namespace when one is.
+  - apiVersion defaults to v1. Give apps/v1 for Deployment, batch/v1 for Job.

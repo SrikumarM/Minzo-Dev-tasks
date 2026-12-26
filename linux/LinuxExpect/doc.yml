@@ -1,0 +1,57 @@
+# SPDX-License-Identifier: Apache-2.0
+summary: >-
+  For programs that insist on asking questions on a terminal, such as a password prompt or a yes/no
+  confirmation. The command runs on a pseudo-terminal; each time its output matches a regular expression from
+  responses, the matching answer is typed followed by Enter. The step fails when the command waits longer
+  than the timeout, or asks a question more often than it has answers for.
+needs: >-
+  The program itself, on PATH or by its path. Nothing else beyond the agent.
+outputs:
+  changed: true when the command ran (or, with checkOnly, would have run); false when a creates or removes check skipped it.
+  rc: The command's exit code, as a number. 0 when it was skipped.
+  stdout: What the command showed on the terminal, at most 16 KiB (the full text is in the log). With echo false, the typed answers are not in it. Not masked.
+  stderr: Empty, as the terminal joins the command's error output into stdout.
+examples:
+  - title: Answer a password prompt from a secret
+    description: Types a secret password at the prompt; with echo off it never reaches the log.
+    yaml: |
+      steps:
+        - task: LinuxExpect@1
+          name: setpw
+          inputs:
+            command: /srv/app/bin/app-admin set-password --user admin
+            responses: |
+              (?i)new password: $(adminPassword)
+              (?i)repeat password: $(adminPassword)
+            timeout: 60
+        - script: echo "rc=$(setpw.rc)"
+  - title: Confirm once, only the first time
+    description: Answers a confirmation, and skips the step when its marker file exists.
+    yaml: |
+      steps:
+        - task: LinuxExpect@1
+          inputs:
+            command: /srv/app/bin/init-store
+            responses: |
+              Continue\? \[y/N\]: y
+            creates: /srv/app/store/.initialized
+  - title: Press Enter at every prompt
+    description: A line ending in a colon types only Enter, here three times in turn.
+    yaml: |
+      steps:
+        - task: LinuxExpect@1
+          name: setup
+          inputs:
+            command: /opt/vendor/setup.sh
+            responses: |
+              Press Enter:
+              Press Enter:
+              Press Enter:
+            echo: true
+        - script: echo '$(setup.stdout)'
+notes:
+  - The command runs without a shell. For shell features run sh -c with the script quoted.
+  - The regex is everything before the first colon followed by a space. Write such a colon inside a regex as :\s or [:] instead.
+  - The same regex on several lines gives those answers in turn; one more question than that fails the step.
+  - The timeout counts from the start and again from each answer. 0 means no limit.
+  - Keep echo false when any answer is secret. stdout is an output variable and is not masked.

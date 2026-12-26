@@ -1,0 +1,46 @@
+# SPDX-License-Identifier: Apache-2.0
+summary: >-
+  Reads the services and drivers of the machine from the Service Control Manager, changing nothing. Each has its
+  name, display name, description, path, account, state, start mode, type, dependencies and dependents, process
+  id, exit codes, failure actions and triggers. Give name for one service, by key or display name, or a
+  wildcard pattern for several. Use it to check a service made by WinService or by an installer.
+needs: >-
+  Nothing beyond the agent. A service the agent's account may not read is left out with a warning.
+outputs:
+  changed: Always false; this task changes nothing.
+  exists: true when at least one service matched; false otherwise.
+  count: The number of services that matched, such as 1.
+  resultFile: >-
+    The path of a JSON file in the agent's temp folder holding exists and services, one object per service
+    sorted by name, with name, displayName, path, username, state, startMode, dependencies, failureActions,
+    triggers and more. The folder is emptied when the next job starts.
+  json: The same JSON as resultFile, set only when it is at most 16 KiB after escaping; empty otherwise. A full list of every service is far larger, so read resultFile then.
+examples:
+  - title: Check that a service is installed
+    description: Read one service by its key name.
+    yaml: |
+      steps:
+        - task: WinServiceInfo@1
+          name: spooler
+          inputs:
+            name: Spooler
+        - script: echo "exists=$(spooler.exists)"
+  - title: Read a group of services
+    description: Read every service whose key name starts with App and print the result file.
+    yaml: |
+      steps:
+        - task: WinServiceInfo@1
+          name: apps
+          inputs:
+            name: App*
+        - script: echo "count=$(apps.count)" && type "$(apps.resultFile)"
+  - title: List every service and driver
+    description: Read all of them into the result file.
+    yaml: |
+      steps:
+        - task: WinServiceInfo@1
+          name: all
+notes:
+  - A name that matches nothing is not an error; exists is false and count is 0.
+  - Without wildcards, name matches the key name or the display name, without case; with * or ? it matches the key name only.
+  - A service deleted while the step reads is left out.

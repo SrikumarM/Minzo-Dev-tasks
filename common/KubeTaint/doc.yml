@@ -1,0 +1,60 @@
+# SPDX-License-Identifier: Apache-2.0
+summary: >-
+  Keeps given taints on a node, or off it, for example to keep a node for one kind of workload. The step reads
+  the node's taints, works out the list it should have, and patches the node only when that list differs. Other
+  taints of the node are kept. The patch fails instead of overwriting when the node changed since it was read.
+needs: >-
+  kubectl on PATH, and a kubeconfig, a kubernetes connection or an API server URL with a token or client
+  certificate that can read and patch nodes. Runs on Linux and Windows.
+outputs:
+  changed: >-
+    true when the step added, changed or removed a taint (or, with checkOnly, would have); false when the node
+    was already as asked.
+  taints: >-
+    The node's taints after the step as a JSON list, each with key, value (when set), effect and timeAdded (when
+    set); with checkOnly, as they would be. An empty list when the node has none.
+examples:
+  - title: Keep a node for GPU workloads
+    description: The common case. A second run changes nothing.
+    yaml: |
+      steps:
+        - task: KubeTaint@1
+          name: taint
+          inputs:
+            name: worker-gpu-1
+            taints: |
+              dedicated=gpu:NoSchedule
+            connection: my-cluster
+        - bash: echo '$(taint.taints)'
+  - title: Change the value of a taint
+    description: With replace, a taint with the same key and effect gets the new value instead of failing the step.
+    yaml: |
+      steps:
+        - task: KubeTaint@1
+          name: taint
+          inputs:
+            name: worker-gpu-1
+            taints: |
+              dedicated=ml:NoSchedule
+              maintenance:NoExecute
+            replace: true
+            kubeconfig: /srv/kube/config
+  - title: Remove every taint with a key
+    description: A key alone matches every taint with that key, whatever its value and effect.
+    yaml: |
+      steps:
+        - task: KubeTaint@1
+          name: untaint
+          inputs:
+            name: worker-gpu-1
+            taints: |
+              dedicated
+            state: absent
+            connection: my-cluster
+        - script: echo "taints removed $(untaint.changed)"
+notes:
+  - For present each taint needs an effect, NoSchedule, PreferNoSchedule or NoExecute. For absent a value or effect given must match too.
+  - Without replace, a taint with the same key and effect but another value fails the step and changes nothing.
+  - One taint per line as key=value with an effect after a colon, or key with an effect. The same key and effect twice is refused.
+  - Errors show a taint line only up to its first =, never its value.
+  - A missing node fails the step.

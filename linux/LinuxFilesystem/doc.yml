@@ -1,0 +1,46 @@
+# SPDX-License-Identifier: Apache-2.0
+summary: >-
+  Formats a new disk or image file, carefully. The task looks at what the device already holds; a filesystem
+  of the asked type is left as it is, and anything else, such as another filesystem, a partition table or an
+  /etc/fstab entry, stops the step unless force is true. A mounted or in-use device is never formatted. With
+  resizefs an existing filesystem grows to fill a larger device.
+needs: >-
+  The mkfs tool for the type (mkfs.ext4, mkfs.xfs, mkfs.btrfs, mkfs.vfat or mkswap), blkid, and the resize tool
+  for resizefs (resize2fs, xfs_growfs or btrfs). Root to format or grow a block device.
+outputs:
+  changed: true when the device was formatted or the filesystem was grown (or, with checkOnly, would have been); false otherwise.
+examples:
+  - title: Format a new data disk
+    description: Creates an xfs filesystem with a label on an empty disk.
+    yaml: |
+      steps:
+        - task: LinuxFilesystem@1
+          name: fs
+          inputs:
+            device: /dev/sdb
+            fstype: xfs
+            opts: -Ldata
+        - script: echo "formatted=$(fs.changed)"
+  - title: Grow after the disk was enlarged
+    description: Grows the existing ext4 filesystem to fill the device.
+    yaml: |
+      steps:
+        - task: LinuxFilesystem@1
+          inputs:
+            device: /dev/vdc
+            fstype: ext4
+            resizefs: true
+  - title: Check before formatting
+    description: Reports whether the device would be formatted, and changes nothing.
+    yaml: |
+      steps:
+        - task: LinuxFilesystem@1
+          inputs:
+            device: /srv/images/scratch.img
+            fstype: ext4
+            checkOnly: true
+notes:
+  - force allows overwriting another filesystem, a partition table or a device listed in /etc/fstab. It never allows a mounted or in-use device.
+  - Each mkfs option must start with a dash and hold only letters, digits and = , . _ colon and dash.
+  - resizefs grows only when the device has at least 16 MiB unused. ext3 and ext4 grow mounted or not, xfs and btrfs only while mounted, vfat and swap never.
+  - A second run on the same device reports changed=false.

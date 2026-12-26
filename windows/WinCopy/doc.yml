@@ -1,0 +1,56 @@
+# SPDX-License-Identifier: Apache-2.0
+summary: >-
+  Copies a file or folder from the working folder (or, with remoteSrc, from elsewhere on the machine) to a path
+  on the agent's machine, or writes given text to a file. Each file is compared by size and SHA-1 with the one
+  already there and written only when it differs, through a temporary file that then takes its place. Replaced
+  files can be backed up next to the new one.
+needs: >-
+  A Windows agent whose account may write the destination.
+outputs:
+  changed: true when at least one file or link was written (or, with checkOnly, would have been); false when everything matched.
+  dest: The full destination path, of the file written or the folder copied into.
+  checksum: The SHA-1 of the copied file as hex; empty for content, not set for a folder copy.
+  size: The size in bytes of the copied file or content; not set for a folder copy.
+  operation: file_copy for a single file or content, folder_copy for a folder.
+  originalBasename: The file or folder name of src; empty for content.
+  backupFile: The path of the backup made of a replaced single file; empty when no backup was made, not set for a folder copy.
+examples:
+  - title: Copy a configuration file from the repository
+    description: Copy one file from the checked-out repository and keep a backup of the file it replaces.
+    yaml: |
+      steps:
+        - task: WinCopy@1
+          name: cfg
+          inputs:
+            src: deploy\app.config
+            dest: C:\apps\web\app.config
+            backup: true
+        - script: echo changed=$(cfg.changed) sha1=$(cfg.checksum) backup=$(cfg.backupFile)
+  - title: Copy what is inside a folder
+    description: Copy the contents of a build folder on the machine into the site folder.
+    yaml: |
+      steps:
+        - task: WinCopy@1
+          inputs:
+            src: C:\build\out\
+            dest: C:\apps\web
+            remoteSrc: true
+  - title: Write a file from text
+    description: Write a small settings file, without replacing it when someone already changed it there.
+    yaml: |
+      steps:
+        - task: WinCopy@1
+          inputs:
+            dest: C:\apps\web\settings.ini
+            force: false
+            content: |
+              [server]
+              port=8080
+              host=web.example.com
+notes:
+  - Give src or content, not both; remoteSrc applies to src only.
+  - A folder src is copied with its name; end it with \ to copy only what is inside. A whole drive or share is refused.
+  - A single file needs its destination folder to exist; a folder copy creates missing folders.
+  - content is never logged; put secrets in a secret variable.
+  - Nothing is deleted at the destination; files that are not in the source stay.
+  - A second run with the same inputs reports changed=false.

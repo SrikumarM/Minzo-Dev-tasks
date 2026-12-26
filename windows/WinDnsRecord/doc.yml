@@ -1,0 +1,60 @@
+# SPDX-License-Identifier: Apache-2.0
+summary: >-
+  Keeps the records of one name and type in a zone of the DNS Server on the agent's own machine. With the
+  state present the name ends up with exactly the values given, so only missing values are added and extra
+  ones removed; with absent the values given, or every record of the name and type, are removed. The time to
+  live and aging of existing records are changed only when given and different.
+needs: >-
+  A Windows Server agent with the DNS Server role and its PowerShell module, running as administrator for a
+  change. The zone must exist; see WinDnsZone.
+outputs:
+  changed: true when at least one record was added, removed or changed (or, with checkOnly, would have been); false otherwise.
+examples:
+  - title: Point a name at two addresses
+    description: Keep exactly two A records for www, with a five-minute time to live.
+    yaml: |
+      steps:
+        - task: WinDnsRecord@1
+          name: www
+          inputs:
+            zone: corp.example.com
+            name: www
+            type: A
+            value: |
+              10.0.0.21
+              10.0.0.22
+            ttl: 300
+        - script: echo changed=$(www.changed)
+  - title: Publish a service record
+    description: Keep an SRV record for a service, with its priority, weight and port.
+    yaml: |
+      steps:
+        - task: WinDnsRecord@1
+          inputs:
+            zone: corp.example.com
+            name: _ldap._tcp
+            type: SRV
+            value: dc01.corp.example.com
+            priority: 0
+            weight: 100
+            port: 389
+  - title: Check removing an alias
+    description: Report whether removing every CNAME record of a name would change anything.
+    yaml: |
+      steps:
+        - task: WinDnsRecord@1
+          name: rm
+          inputs:
+            zone: corp.example.com
+            name: old-app
+            type: CNAME
+            state: absent
+            checkOnly: true
+        - script: echo would-change=$(rm.changed)
+notes:
+  - With the state present, value is required; with absent and no value, every record of the name and type is removed.
+  - MX records need priority; SRV records need priority, weight and port. Other types refuse them.
+  - A CNAME holds one alias. TXT values keep their commas, one value per line.
+  - A record whose aging differs is removed and added again.
+  - The task acts on this machine's DNS Server only; computerName accepts only this machine.
+  - A second run with the same inputs reports changed=false.

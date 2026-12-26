@@ -1,0 +1,52 @@
+# SPDX-License-Identifier: Apache-2.0
+summary: >-
+  Keeps one partition in the shape you describe. The partition is found by its drive letter, or by diskNumber
+  and partitionNumber; when none is found, a new one is made on diskNumber with partitionSize and given the
+  letter. An existing partition is grown or shrunk when its size is 1 MiB or more off, and its letter,
+  read-only, active, hidden and offline flags are changed only when given and different. With absent the
+  partition and all data on it are removed. The task makes no file system; format the new volume in a later step.
+needs: >-
+  A Windows agent running as administrator (checkOnly works without it), with the Storage module of Windows
+  (Get-Partition), as on Windows Server 2012 and later or Windows 8 and later. The disk must be initialized.
+outputs:
+  changed: true when a partition was created, resized, changed or removed (or, with checkOnly, would have been); false otherwise.
+  partitionNumber: The number of the partition found or created, such as 2. Empty when no partition was found, or when one would be created in a checkOnly run.
+examples:
+  - title: Create a data partition using the whole disk
+    description: Make partition E on disk 1 with all the free space; a later run finds it by the letter and changes nothing.
+    yaml: |
+      steps:
+        - task: WinPartition@1
+          name: data
+          inputs:
+            driveLetter: E
+            diskNumber: 1
+            partitionSize: max
+        - script: echo "partition=$(data.partitionNumber) changed=$(data.changed)"
+  - title: Grow a partition and give it a letter
+    description: Find partition 2 of disk 1 by number, set its size to 200 GiB and its letter to F.
+    yaml: |
+      steps:
+        - task: WinPartition@1
+          name: grow
+          inputs:
+            diskNumber: 1
+            partitionNumber: 2
+            driveLetter: F
+            partitionSize: 200 GiB
+  - title: Remove a partition, checked first
+    description: Report whether partition G would be removed, changing nothing.
+    yaml: |
+      steps:
+        - task: WinPartition@1
+          name: drop
+          inputs:
+            driveLetter: G
+            state: absent
+            checkOnly: true
+notes:
+  - Removing a partition erases all data on it. With absent and no such partition, nothing happens.
+  - The Windows partition, the one holding the agent's folders, system and boot partitions, and EFI system, recovery and reserved partitions are never removed or shrunk.
+  - active and mbrType are for MBR disks; gptType is for GPT disks. The type of an existing partition is never changed; a different one fails.
+  - Sizes take B, KB, MB, GB, TB (powers of 1000) and KiB, MiB, GiB, TiB (powers of 1024); max or -1 means all the free space after it.
+  - A second run with the same inputs reports changed=false.

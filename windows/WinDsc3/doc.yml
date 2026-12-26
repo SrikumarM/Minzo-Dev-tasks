@@ -1,0 +1,60 @@
+# SPDX-License-Identifier: Apache-2.0
+summary: >-
+  Applies a DSC version 3 configuration document with the dsc command. The task first tests the document; only
+  when at least one resource is not in its desired state does it run set, and it logs which resources and
+  properties differed and what changed. The document is given inline or as a file, with optional parameters
+  passed through a temporary file rather than the command line.
+needs: >-
+  A Windows agent with DSC version 3 (dsc.exe) on PATH, or its path given in executable, plus the resources the
+  document uses. Most resources that change the machine need an agent running as administrator.
+outputs:
+  changed: true when at least one resource was not in its desired state and set ran (or, with checkOnly, would have run); false otherwise.
+  rebootRequired: true when dsc said the machine needs a restart after set; false otherwise.
+  resultFile: The path of a JSON file with dsc's full result (of set when it ran, else of test), readable by later steps of the same job only.
+  json: dsc's full result as JSON; not set when it is over 16 KiB, then read resultFile.
+examples:
+  - title: Apply an inline document
+    description: Keep a registry value with a document written in the step.
+    yaml: |
+      steps:
+        - task: WinDsc3@1
+          name: dsc
+          inputs:
+            config: |
+              resources:
+                - name: App setting
+                  type: Microsoft.Windows/Registry
+                  properties:
+                    keyPath: HKLM\SOFTWARE\ExampleApp
+                    valueName: Mode
+                    valueData:
+                      String: production
+            diff: true
+        - script: echo changed=$(dsc.changed) reboot=$(dsc.rebootRequired)
+  - title: Apply a document file with parameters
+    description: Apply a document from the machine with parameter values, using a given dsc.exe.
+    yaml: |
+      steps:
+        - task: WinDsc3@1
+          inputs:
+            configFile: C:\Config\web.dsc.config.yaml
+            parameters: |
+              siteName: web
+              port: 8080
+            executable: C:\Tools\dsc\dsc.exe
+  - title: Test only and keep the result
+    description: Test a document without setting anything and print dsc's result.
+    yaml: |
+      steps:
+        - task: WinDsc3@1
+          name: test
+          inputs:
+            configFile: C:\Config\baseline.dsc.config.yaml
+            checkOnly: true
+        - script: type "$(test.resultFile)"
+notes:
+  - Give config or configFile, not both, and parameters or parametersFile, not both.
+  - An inline config is capped at about 32000 characters by Windows; put a larger one in configFile.
+  - dsc's result, shown in the log and in json, can hold the values a resource was set to, so do not pass secrets as parameters.
+  - traceLevel trace logs every value unmasked; use it only with test values.
+  - The task never restarts the machine; rebootRequired tells a later step to do it.

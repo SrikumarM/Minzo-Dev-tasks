@@ -1,0 +1,46 @@
+# SPDX-License-Identifier: Apache-2.0
+summary: >-
+  Lists the web applications of the IIS sites on the agent's machine, all of them or those of one site or
+  name. Each comes with its site, path, application pool, folder, enabled protocols and the account IIS reads
+  the folder with. Site root applications are not listed, as they are the sites themselves. It changes
+  nothing.
+needs: >-
+  A Windows agent running as administrator with IIS installed, as only administrators may read the IIS
+  configuration.
+outputs:
+  changed: Always false; this task changes nothing.
+  exists: true when at least one application matched; false otherwise.
+  count: The number of applications listed, as a number.
+  resultFile: The path of a JSON file with the full result, readable by later steps of the same job only.
+  json: The full result as JSON, an object with an applications list (name, site, path, applicationPool, physicalPath, enabledProtocols, connectAs, username); not set when it is over 16 KiB, then read resultFile.
+examples:
+  - title: Does an application exist
+    description: Check whether the api application is in a site.
+    yaml: |
+      steps:
+        - task: WinIisWebApplicationInfo@1
+          name: app
+          inputs:
+            name: api
+            site: Default Web Site
+        - script: echo exists=$(app.exists)
+  - title: List the applications of a site
+    description: List every application of one site and print the result file.
+    yaml: |
+      steps:
+        - task: WinIisWebApplicationInfo@1
+          name: apps
+          inputs:
+            site: Default Web Site
+        - script: type "$(apps.resultFile)"
+  - title: Count every application
+    description: Count the web applications of every site.
+    yaml: |
+      steps:
+        - task: WinIisWebApplicationInfo@1
+          name: all
+        - script: echo applications=$(all.count)
+notes:
+  - Names and sites match without case; a leading / in the name is optional.
+  - Passwords are never in the result.
+  - resultFile is removed when the next job starts.

@@ -1,0 +1,50 @@
+# SPDX-License-Identifier: Apache-2.0
+summary: >-
+  Makes sure a user has a profile folder on the machine, or removes profiles. With present, an existing user
+  without a profile gets one in the profiles folder (usually C:\Users), under the user name or the folder name
+  given; a user who already has a profile is left alone. With absent, the profile of a user (or of a deleted
+  account, by its security id), or every profile using a folder name, is removed together with its folder.
+needs: >-
+  A Windows agent running as administrator to create or remove a profile. Reading the profiles, and so
+  checkOnly, needs no administrator rights.
+outputs:
+  changed: true when a profile was created or removed (or, with checkOnly, would have been); false otherwise.
+  path: >-
+    With present, the profile folder of the user, such as C:\Users\svc-web (with checkOnly, the folder a real run
+    would most likely get). Empty with absent.
+examples:
+  - title: Create the profile of a service account
+    description: Make the profile folder before an installer writes into it.
+    yaml: |
+      steps:
+        - task: WinUserProfile@1
+          name: profile
+          inputs:
+            username: .\svc-web
+        - script: echo "profile=$(profile.path) changed=$(profile.changed)"
+  - title: Remove the profile a deleted account left
+    description: Remove every profile that uses one folder name, after its account was deleted.
+    yaml: |
+      steps:
+        - task: WinUserProfile@1
+          name: cleanup
+          inputs:
+            name: olduser
+            state: absent
+            removeMultiple: true
+  - title: Check a domain user's profile
+    description: Report whether a domain user's profile would be created, in a folder of its own name.
+    yaml: |
+      steps:
+        - task: WinUserProfile@1
+          name: plan
+          inputs:
+            username: EXAMPLE\builder
+            name: builder.example
+            checkOnly: true
+notes:
+  - Removing a profile deletes its folder with every file in it.
+  - The profile of the agent's own account, of a built-in service account, or one that is loaded (the user is logged on or a program uses it) is never removed.
+  - With absent by name and several profiles on that folder, the step fails unless removeMultiple is true.
+  - Windows adds a number such as .000 to the folder when the name is taken.
+  - A second run with the same inputs reports changed=false.

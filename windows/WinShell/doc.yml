@@ -1,0 +1,65 @@
+# SPDX-License-Identifier: Apache-2.0
+summary: >-
+  Runs a script through a shell, so pipes, redirects, variables and several commands work. PowerShell (the
+  default, or pwsh) gets the script whole as an encoded command, so it needs no extra quoting; cmd and other
+  programs get one line after their name. creates and removes make the step run only once: it is skipped when a
+  creates path exists, or when no removes path does. Every run counts as a change; a non-zero exit code fails
+  the step.
+needs: >-
+  A Windows agent with the chosen shell: powershell.exe, pwsh on PATH, cmd.exe, or the program named.
+outputs:
+  changed: true when the script ran (or, with checkOnly, would have run); false when creates or removes skipped it.
+  rc: The exit code of the shell, such as 0. -1 when the script did not run (skipped, or checkOnly).
+  stdout: What the script wrote to standard output, cut at 16 KiB with a note in the log (the full text is in the log). Read in outputEncodingOverride when given.
+  stderr: What the script wrote to standard error, cut the same way. PowerShell error records are made readable.
+  skipped: true when creates or removes made the step skip the script; false otherwise.
+  start: When the script started, in the agent's local time, as 2026-12-25 13:45:00.123456. Empty when it did not run.
+  end: When the script ended, in the same form. Empty when it did not run.
+  delta: How long the script ran, as H:MM:SS.ffffff, such as 0:00:02.503117. Empty when it did not run.
+examples:
+  - title: Run a PowerShell script once
+    description: Unpack an archive, skipping the step when the folder is already there.
+    yaml: |
+      steps:
+        - task: WinShell@1
+          name: unpack
+          inputs:
+            cmd: |
+              Expand-Archive -Path C:\drops\app.zip -DestinationPath C:\apps\web
+              Get-ChildItem C:\apps\web | Measure-Object | Select-Object -ExpandProperty Count
+            creates: C:\apps\web
+        - powershell: Write-Output "skipped=$(unpack.skipped) rc=$(unpack.rc) files=$env:FILES"
+          env:
+            FILES: $(unpack.stdout)
+  - title: Run a cmd line with old console output
+    description: Run a cmd command and read its output in the OEM code page.
+    yaml: |
+      steps:
+        - task: WinShell@1
+          name: ver
+          inputs:
+            cmd: ver && whoami
+            executable: cmd
+            noProfile: true
+            outputEncodingOverride: cp437
+        - script: echo "took=$(ver.delta)"
+  - title: Feed text to a program
+    description: Pass standard input to PowerShell 7 in a working folder, and check first.
+    yaml: |
+      steps:
+        - task: WinShell@1
+          name: feed
+          inputs:
+            cmd: '[Console]::In.ReadToEnd() | Set-Content -Path answers.txt'
+            executable: pwsh
+            chdir: C:\work
+            stdin: |
+              yes
+              no
+            checkOnly: true
+notes:
+  - The shell reads the script on purpose; never put untrusted values in cmd.
+  - For cmd and other programs the script must be one line.
+  - PowerShell error line numbers are one higher than in the script.
+  - A non-zero exit code fails the step; rc, stdout and stderr are still set.
+  - The step is not idempotent unless creates or removes guards it; each run reports changed=true.

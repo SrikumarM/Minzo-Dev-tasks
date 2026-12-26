@@ -1,0 +1,64 @@
+# SPDX-License-Identifier: Apache-2.0
+summary: >-
+  Keeps one packet filter rule in a chain, or manages a chain itself. The task builds the rule from the
+  inputs, reads the chain with iptables -S, and adds the rule only when it is missing or deletes every copy for
+  state absent. It can also flush chains, set a built-in chain's policy, and create or delete a chain of your
+  own. With ipVersion both, the same rule goes to iptables and ip6tables. Rules are not saved for a reboot.
+needs: >-
+  iptables (and ip6tables for IPv6) on PATH, and root, also for checkOnly as reading the rules needs it.
+outputs:
+  changed: true when a rule was added or deleted, a chain flushed, created or deleted, or a policy set (or, with checkOnly, would have been); false otherwise.
+examples:
+  - title: Allow HTTPS from the office network
+    description: Appends an accept rule for TCP 443 from one network, with a comment.
+    yaml: |
+      steps:
+        - task: LinuxIptables@1
+          name: rule
+          inputs:
+            chain: INPUT
+            protocol: tcp
+            destinationPort: "443"
+            source: 10.0.0.0/8
+            jump: ACCEPT
+            comment: https from office
+        - script: echo "rule added=$(rule.changed)"
+  - title: Forward a port to an app server
+    description: Adds a DNAT rule in the nat table, for IPv4.
+    yaml: |
+      steps:
+        - task: LinuxIptables@1
+          inputs:
+            table: nat
+            chain: PREROUTING
+            protocol: tcp
+            destinationPort: "8080"
+            jump: DNAT
+            toDestination: 10.0.0.5:80
+  - title: Own chain, established traffic and a policy
+    description: Creates a chain, lets established traffic in at the top of INPUT, and stops forwarding by policy.
+    yaml: |
+      steps:
+        - task: LinuxIptables@1
+          inputs:
+            chain: APP_IN
+            chainManagement: true
+        - task: LinuxIptables@1
+          inputs:
+            chain: INPUT
+            action: insert
+            ruleNum: 1
+            ctstate: ESTABLISHED,RELATED
+            jump: ACCEPT
+            ipVersion: both
+        - task: LinuxIptables@1
+          inputs:
+            chain: FORWARD
+            policy: DROP
+notes:
+  - chain is required, except for flush, which then flushes every chain of the table.
+  - flush and policy take no rule inputs.
+  - The comment is part of the rule, so a rule with another comment counts as another rule.
+  - A rule already in the chain stays where it is. action and ruleNum only place a missing rule.
+  - Rules live in the kernel only. Save them with the distribution's own tool to keep them across a reboot.
+  - A second run with the same inputs reports changed=false.

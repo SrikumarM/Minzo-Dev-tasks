@@ -1,0 +1,48 @@
+# SPDX-License-Identifier: Apache-2.0
+summary: >-
+  Sets the ordered list of default documents IIS tries when a request names a folder, for a website or one of
+  its applications. The list given replaces the whole list IIS uses, inherited entries included, and is written
+  to applicationHost.config only when it differs, then read back.
+needs: >-
+  A Windows agent running as administrator, also for checkOnly, with IIS installed.
+outputs:
+  changed: true when the list of default documents changed (or, with checkOnly, would have); false otherwise.
+  pageOrder: A comma list of the default documents in order, as given.
+examples:
+  - title: Serve index.html first
+    description: Make a website try index.html, then default.aspx.
+    yaml: |
+      steps:
+        - task: WinIisPageOrder@1
+          name: docs
+          inputs:
+            site: Default Web Site
+            pageOrder: |
+              index.html
+              default.aspx
+        - script: echo order=$(docs.pageOrder) changed=$(docs.changed)
+  - title: Set the documents of one application
+    description: Give one application its own single default document.
+    yaml: |
+      steps:
+        - task: WinIisPageOrder@1
+          inputs:
+            site: Default Web Site
+            application: shop/admin
+            pageOrder: home.aspx
+  - title: Check the order
+    description: Report whether the list would change, without changing it.
+    yaml: |
+      steps:
+        - task: WinIisPageOrder@1
+          name: check
+          inputs:
+            site: Default Web Site
+            pageOrder: index.html,index.htm
+            checkOnly: true
+        - script: echo would-change=$(check.changed)
+notes:
+  - The list replaces every entry, inherited ones included; order counts.
+  - A web.config there that sets its own list makes the step fail; change that web.config instead.
+  - A name listed twice is refused.
+  - A second run with the same inputs reports changed=false.

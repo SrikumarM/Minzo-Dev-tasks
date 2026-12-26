@@ -1,0 +1,47 @@
+# SPDX-License-Identifier: Apache-2.0
+summary: >-
+  Reads the certificates of one certificate store, or one certificate by its thumbprint, and returns their
+  names, issuer, validity dates, DNS names, key usages, extensions and whether a private key is linked. Use
+  it to check that a certificate is in place, or to find one that will soon expire. It changes nothing.
+needs: >-
+  A Windows agent. Reading the LocalMachine stores needs no administrator rights; CurrentUser is the store of
+  the account the agent runs as.
+outputs:
+  changed: Always false; this task changes nothing.
+  exists: true when the store holds at least one certificate, or the one named by thumbprint; false otherwise.
+  count: The number of certificates listed, as a number.
+  resultFile: The path of a JSON file with the full result, readable by later steps of the same job only.
+  json: The full result as JSON, an object with exists and a certificates list (thumbprint, subject, issuer, friendlyName, hasPrivateKey, validFromIso8601, validToIso8601, dnsNames, keyUsages, extensions and more); not set when it is over 16 KiB, then read resultFile.
+examples:
+  - title: Is a certificate installed
+    description: Check whether one certificate is in the machine's Personal store.
+    yaml: |
+      steps:
+        - task: WinCertificateInfo@1
+          name: cert
+          inputs:
+            thumbprint: 3A5F0C9D112233445566778899AABBCCDDEEFF00
+        - script: echo installed=$(cert.exists)
+  - title: List the trusted roots
+    description: List every certificate of the machine's Trusted Root store and print the file.
+    yaml: |
+      steps:
+        - task: WinCertificateInfo@1
+          name: roots
+          inputs:
+            storeName: Root
+        - script: type "$(roots.resultFile)"
+  - title: Count the agent account's certificates
+    description: Count the certificates in the Personal store of the account the agent runs as.
+    yaml: |
+      steps:
+        - task: WinCertificateInfo@1
+          name: mine
+          inputs:
+            storeLocation: CurrentUser
+        - script: echo count=$(mine.count)
+notes:
+  - A store that does not exist lists no certificates; it is not an error.
+  - The thumbprint may hold spaces and colons, in any case.
+  - Each certificate includes its full data in base64, so a large store goes to resultFile only.
+  - resultFile is removed when the next job starts.

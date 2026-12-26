@@ -1,0 +1,48 @@
+# SPDX-License-Identifier: Apache-2.0
+summary: >-
+  Holds the job until something is ready, such as a service listening on its port after a restart, a port
+  closed after a stop, a port with no connections left before maintenance, or a file that appears or holds a
+  line. The condition is checked every sleep seconds until it holds, and the step fails when the timeout
+  passes. It never changes anything.
+needs: >-
+  Nothing beyond the agent.
+outputs:
+  changed: Always false; the task only waits and reads.
+examples:
+  - title: Wait for the app to listen
+    description: Waits up to two minutes for the app's port after a restart.
+    yaml: |
+      steps:
+        - task: LinuxWaitFor@1
+          name: wait
+          inputs:
+            port: 8080
+            timeout: 120
+            msg: The app did not open port 8080 within two minutes
+        - script: echo "app is up, changed=$(wait.changed)"
+  - title: Drain before maintenance
+    description: Waits until no client is connected to port 443, ignoring the load balancer's checks.
+    yaml: |
+      steps:
+        - task: LinuxWaitFor@1
+          inputs:
+            host: 0.0.0.0
+            port: 443
+            portState: drained
+            excludeHosts: 10.0.0.2
+            timeout: 600
+            sleep: 5
+  - title: Wait for a log line
+    description: Waits until the app's log says it is ready.
+    yaml: |
+      steps:
+        - task: LinuxWaitFor@1
+          inputs:
+            path: /var/log/app/app.log
+            search: ^.*Server started
+            delay: 5
+notes:
+  - Give port or path, not both. search needs path and path state present.
+  - The timeout counts from the first check. delay comes before it, on top of it.
+  - With portState drained only connections to the host's addresses count. Use 0.0.0.0 to count every address.
+  - checkOnly checks once and reports the result, without waiting or failing.

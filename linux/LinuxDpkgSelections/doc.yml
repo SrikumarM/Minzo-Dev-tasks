@@ -1,0 +1,45 @@
+# SPDX-License-Identifier: Apache-2.0
+summary: >-
+  Holds a package at its current version, releases the hold, or marks a package for removal, by setting its
+  dpkg selection. The current selection is read first and changed only when it differs. Nothing is installed
+  or removed by this step itself; deinstall and purge take effect at the next apt or dpkg run.
+needs: >-
+  dpkg on PATH (Debian, Ubuntu or a derivative). Root to set a selection.
+outputs:
+  changed: true when the selection was set (or, with checkOnly, would have been); false otherwise.
+  before: The selection before the step, such as install or hold, or not present when dpkg did not list the package.
+  after: The selection after the step, the same as selection.
+examples:
+  - title: Hold a package
+    description: Keeps the database server at its version through upgrades.
+    yaml: |
+      steps:
+        - task: LinuxDpkgSelections@1
+          name: hold
+          inputs:
+            name: postgresql-17
+            selection: hold
+        - script: echo "selection went from $(hold.before) to $(hold.after)"
+  - title: Release the hold
+    description: Lets upgrades move the package again.
+    yaml: |
+      steps:
+        - task: LinuxDpkgSelections@1
+          inputs:
+            name: postgresql-17
+            selection: install
+  - title: Check one architecture
+    description: Shows whether holding a package of one architecture would change anything.
+    yaml: |
+      steps:
+        - task: LinuxDpkgSelections@1
+          inputs:
+            name: libc6:amd64
+            selection: hold
+            diff: true
+            checkOnly: true
+notes:
+  - A package installed for more than one architecture must be named as package:arch.
+  - A package dpkg does not list counts as already deinstalled or purged.
+  - install and hold work for an unlisted package only when it is in dpkg's available list; otherwise the step fails, with checkOnly too.
+  - A second run with the same inputs reports changed=false.

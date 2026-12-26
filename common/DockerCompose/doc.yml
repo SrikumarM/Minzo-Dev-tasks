@@ -1,0 +1,64 @@
+# SPDX-License-Identifier: Apache-2.0
+summary: >-
+  Runs the docker compose CLI plugin on the agent to bring a project up, stop it, restart it or take it down.
+  The project comes from a folder with compose files, or from compose YAML given in the step. Before and after
+  the command the task reads the project's containers, networks and volumes, and reports a change only when one
+  of them was created, recreated, started, stopped or removed, so a second run with nothing new reports
+  changed false.
+needs: >-
+  The docker CLI with the compose plugin (docker compose) on PATH, and an agent user that may use the Docker
+  daemon. assumeYes needs docker compose 2.32 or later. A remote daemon must be a tcp:// address; ssh:// hosts
+  are refused. Runs on Linux and Windows.
+outputs:
+  changed: true when the step changed a container, network, volume or image (or, with checkOnly, would have); false otherwise.
+  containers: A JSON list of the project's containers after the step (only those of the services given), as docker compose ps gives them. The command of each container shows only the program followed by (hidden), and label values that look like a credential show as (hidden). An empty list [] when there are none.
+  images: A JSON list of the images the containers use, as docker compose images gives them. An empty list [] when the project has no containers, as after state absent.
+  actions: A JSON list of objects with what (container, network, volume or image), id (the name) and status (created, recreated, started, stopped, restarted, killed, removed or built, or the container's new state such as paused). With checkOnly it is what a real run would do. An empty list [] when nothing changed.
+  resultFile: Not set unless one of the three lists is over about 8 KiB. Then that output is empty and this holds the path of a JSON file in the job's temp folder with all three lists, readable by later steps of the same job.
+examples:
+  - title: Bring up a project from a folder
+    description: The common case, waiting until every service runs and passes its health check.
+    yaml: |
+      steps:
+        - task: DockerCompose@1
+          name: app
+          inputs:
+            projectSrc: /srv/app
+            pull: always
+            wait: true
+            waitTimeout: 120
+        - script: echo 'compose did $(app.actions)'
+  - title: Run a project given in the step
+    description: Give the compose file as YAML with a project name, for a small project with no folder.
+    yaml: |
+      steps:
+        - task: DockerCompose@1
+          name: cache
+          inputs:
+            projectName: cache
+            definition: |
+              services:
+                redis:
+                  image: redis:7
+                  restart: unless-stopped
+            scale: |
+              redis=1
+  - title: See what taking a project down would remove
+    description: A check-only run of state absent with its volumes, which changes nothing.
+    yaml: |
+      steps:
+        - task: DockerCompose@1
+          name: down
+          inputs:
+            projectSrc: /srv/app
+            state: absent
+            removeVolumes: true
+            removeImages: local
+            checkOnly: true
+        - bash: echo 'would remove $(down.actions)'
+notes:
+  - Restarted reports a change whenever the services have containers. Recreate always, or build always with ignoreBuildEvents false, also reports a change on every run.
+  - With checkOnly, present and stopped use compose's own dry run, which cannot know whether a pull or a build would bring a new image.
+  - The definition goes to a private temp file that is removed after the step. Relative paths in it are taken from that temp folder, so use absolute ones.
+  - With services given, absent removes only their containers. Networks, and volumes with removeVolumes, go only when the whole project is taken down, and only those of the compose file.
+  - The tls input without validateCerts logs a warning that the daemon's certificate is not checked. A clientKey given as PEM text is masked in the log.

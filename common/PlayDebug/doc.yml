@@ -1,0 +1,44 @@
+# SPDX-License-Identifier: Apache-2.0
+summary: >-
+  Prints a message, or one variable as name and value, to the step's log and sets it as the msg output. With a
+  verbosity above 0 the line prints only on runs that ask for more detail, so you can leave debug lines in a
+  pipeline and turn them on per run with the variable Play.Verbosity or System.Debug.
+needs: >-
+  Nothing beyond the agent. Runs on Linux and Windows.
+outputs:
+  changed: Always false. The task never changes anything.
+  msg: >-
+    The text that was printed. Not set when the message was skipped for its verbosity, or when the text is over
+    about 32 KiB once escaped.
+examples:
+  - title: Print a message
+    description: The common case, a line in the log built from variables.
+    yaml: |
+      steps:
+        - task: PlayDebug@1
+          inputs:
+            msg: Deploying build $(Build.BuildNumber) to staging
+  - title: Print one variable
+    description: Show a variable's name and value, for example an output of an earlier step.
+    yaml: |
+      steps:
+        - task: PlayDebug@1
+          name: show
+          inputs:
+            var: Build.BuildNumber
+        - bash: echo "$MSG"
+          env:
+            MSG: $(show.msg)
+  - title: Print only on detailed runs
+    description: The line prints when the run sets Play.Verbosity to 2 or more, or System.Debug to true.
+    yaml: |
+      steps:
+        - task: PlayDebug@1
+          inputs:
+            msg: Extra detail for troubleshooting
+            verbosity: 2
+notes:
+  - Give msg or var, not both. With neither, the step prints Hello world!.
+  - A secret variable mapped through the step's env prints as ***. A variable that is not set, or a secret that is not mapped, prints as (not defined).
+  - A skipped message logs why it was skipped and the step still passes.
+  - Play.Verbosity must be a whole number 0 or more, or the step fails.

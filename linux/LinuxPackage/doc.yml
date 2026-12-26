@@ -1,0 +1,43 @@
+# SPDX-License-Identifier: Apache-2.0
+summary: >-
+  One package step for every common distribution. It finds the package manager (apt-get, dnf, yum, zypper or
+  apk), asks it which of the named packages are installed or have updates, and runs it only for those that
+  need a change. Use LinuxApt or LinuxDnf instead when you need versions, files or options of one manager.
+needs: >-
+  apt-get, dnf, yum, zypper or apk on PATH. Root for any change and for updateCache.
+outputs:
+  changed: true when a package was installed, upgraded or removed (or, with checkOnly, would have been); false otherwise. Refreshing the package lists alone is not a change.
+examples:
+  - title: Install tools on any distribution
+    description: Installs curl and git with whatever package manager the machine has.
+    yaml: |
+      steps:
+        - task: LinuxPackage@1
+          name: tools
+          inputs:
+            names: |
+              curl
+              git
+            updateCache: true
+        - script: echo "packages changed=$(tools.changed)"
+  - title: Keep a package up to date
+    description: Installs or upgrades the package to the newest version.
+    yaml: |
+      steps:
+        - task: LinuxPackage@1
+          inputs:
+            names: openssl
+            state: latest
+  - title: Remove with yum on purpose
+    description: Removes a package with yum on a machine that has dnf too.
+    yaml: |
+      steps:
+        - task: LinuxPackage@1
+          inputs:
+            names: telnet
+            state: absent
+            use: yum
+notes:
+  - names takes plain package names only, without a version or an architecture.
+  - use auto takes the first of apt-get, dnf, yum, zypper and apk on PATH. A named manager that is missing fails the step.
+  - A second run with the same inputs reports changed=false, except that state latest picks up new versions.

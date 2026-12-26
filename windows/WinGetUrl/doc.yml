@@ -1,0 +1,63 @@
+# SPDX-License-Identifier: Apache-2.0
+summary: >-
+  Downloads one file over HTTP or HTTPS to the agent's machine. The download goes to a temporary file first and
+  replaces the destination only when its content differs, keeping the old file's owner and permissions. A
+  known checksum, a checksum file, or the server's Last-Modified time (with force false) lets the task skip the
+  download. Sign-in, extra headers, a proxy, a client certificate and redirect rules can be set.
+needs: >-
+  A Windows agent that can reach the server, and write access to the destination folder, which must exist.
+outputs:
+  changed: true when the destination file was created or replaced (or, with checkOnly, would have been); false when it already matched.
+  dest: The full path of the destination file, also when the file name came from the server.
+  checksumDest: The checksum of the destination file after the run, in the checksumAlgorithm.
+  checksumSrc: The checksum of the downloaded content; empty when nothing was downloaded.
+  statusCode: The HTTP status of the last answer, such as 200; not set when the file was kept by its checksum without a request.
+  size: The size of the destination file in bytes.
+  url: The address the file came from after redirects, with any password removed.
+examples:
+  - title: Download a tool with a known checksum
+    description: Download an archive and skip the download when the file already has the expected SHA-256.
+    yaml: |
+      steps:
+        - task: WinGetUrl@1
+          name: dl
+          inputs:
+            url: https://downloads.example.com/tool/tool-2.1.zip
+            dest: C:\downloads\tool.zip
+            checksum: sha256:9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08
+        - script: echo changed=$(dl.changed) size=$(dl.size)
+  - title: Download from a server that needs a sign-in
+    description: Download through a proxy with basic auth and an extra header, keeping a newer local copy.
+    yaml: |
+      steps:
+        - task: WinGetUrl@1
+          inputs:
+            url: https://files.example.com/builds/app.msi
+            dest: C:\downloads\
+            urlUsername: build-bot
+            urlPassword: $(filesPassword)
+            forceBasicAuth: true
+            headers: |
+              Accept: application/octet-stream
+            force: false
+            proxyUrl: http://proxy.example.com:3128
+  - title: Check a release against its checksum file
+    description: Download and compare with a SHA256SUMS file, changing nothing, and show the checksum.
+    yaml: |
+      steps:
+        - task: WinGetUrl@1
+          name: check
+          inputs:
+            url: https://downloads.example.com/tool/tool-2.1.zip
+            dest: C:\downloads\tool.zip
+            checksumUrl: https://downloads.example.com/tool/SHA256SUMS
+            checksumAlgorithm: sha256
+            checkOnly: true
+        - script: echo would-change=$(check.changed) sha256=$(check.checksumSrc)
+notes:
+  - urlPassword, proxyPassword and a password in the URL are masked in the log; pass them from secret variables.
+  - Give checksum or checksumUrl, not both; a download whose checksum differs fails and leaves the old file.
+  - With checkOnly the file is still downloaded to compare, but a method other than GET, HEAD, OPTIONS or TRACE is not sent; that run sets only changed.
+  - A checksum written as algorithm:hex, such as sha256:..., uses its own algorithm instead of checksumAlgorithm.
+  - The proxy set in Windows Internet Options is not read; use proxyUrl or the HTTP_PROXY and HTTPS_PROXY variables.
+  - validateCerts false skips the server certificate check; use it for test servers only.

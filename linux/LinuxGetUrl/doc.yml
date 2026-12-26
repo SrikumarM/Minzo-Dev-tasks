@@ -1,0 +1,62 @@
+# SPDX-License-Identifier: Apache-2.0
+summary: >-
+  Downloads a file to the agent's machine only when it is needed. An existing file is kept without any request
+  unless force is true or it lacks the wanted checksum; a download is compared with the file that is there and
+  renamed over it only when it differs. A checksum, given as a value or as the URL of a checksum list, makes a
+  download that does not match fail and leaves the old file in place.
+needs: >-
+  Nothing beyond the agent. Root to set owner, or to write where the agent user cannot.
+outputs:
+  changed: true when the file was written, or its owner, group or mode changed (or, with checkOnly, would have); false otherwise.
+  dest: The absolute path of the file, with links resolved. For a folder dest, the file written inside it.
+  checksumDest: The SHA-1 of the file at dest after the step, as 40 hex digits. Empty when there is no file.
+  checksumSrc: The SHA-1 of what was downloaded, as 40 hex digits. Empty when no download was made.
+  statusCode: The HTTP status code of the response, such as 200. Empty when no request was made.
+  size: The size of the downloaded file in bytes, or of the kept file when nothing was downloaded.
+  url: The URL finally read, after redirects, with any password left out.
+  backupFile: The path of the backup copy made in this step. Empty when there was none.
+examples:
+  - title: Download a release with its checksum
+    description: Downloads the archive once, and only again when the checksum does not match.
+    yaml: |
+      steps:
+        - task: LinuxGetUrl@1
+          name: dl
+          inputs:
+            url: https://downloads.example.com/app/app-2.4.0.tar.gz
+            dest: /srv/downloads/app-2.4.0.tar.gz
+            checksum: sha256:https://downloads.example.com/app/SHA256SUMS
+            mode: "0644"
+        - script: echo "status=$(dl.statusCode) sha1=$(dl.checksumDest) size=$(dl.size)"
+  - title: Refresh a file behind a token
+    description: Downloads on every run with a secret header, and replaces the file when it differs.
+    yaml: |
+      steps:
+        - task: LinuxGetUrl@1
+          inputs:
+            url: https://config.example.test/app/settings.json
+            dest: /etc/app/settings.json
+            force: true
+            backup: true
+            headers: |
+              Authorization: Bearer $(configToken)
+            owner: app
+            group: app
+  - title: Basic authentication and a private CA
+    description: Signs in with a user and password and trusts an extra CA file.
+    yaml: |
+      steps:
+        - task: LinuxGetUrl@1
+          inputs:
+            url: https://artifacts.example.test/tools/tool.bin
+            dest: /usr/local/bin/tool
+            urlUsername: ci
+            urlPassword: $(artifactsPassword)
+            caPath: /etc/ssl/certs/internal-ca.pem
+            mode: "0755"
+notes:
+  - Without force an existing file is kept with no request at all, unless it lacks the given checksum.
+  - A folder dest is downloaded into on every run. The file is still replaced only when it differs.
+  - Header values whose names hold auth, cookie, token, key, secret or password are masked in the log. Pass them from secret variables.
+  - timeout covers connecting and the response headers only. The download itself may take longer.
+  - checkOnly downloads to a temporary file to compare, and changes nothing.

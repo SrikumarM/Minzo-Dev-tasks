@@ -1,0 +1,49 @@
+# SPDX-License-Identifier: Apache-2.0
+summary: >-
+  Sets how the page file of the machine is sized. Either Windows manages the page file of every drive
+  (automatic true), or one drive gets its own page file with an initial and a maximum size in MiB, or loses its
+  page file setting (absent). The task reads the current settings and writes only what differs. New settings
+  take effect after a restart, which the task reports and never does itself.
+needs: >-
+  A Windows agent running as administrator (checkOnly works without it). A drive given with present must be a
+  fixed local disk.
+outputs:
+  changed: true when a page file setting was changed (or, with checkOnly, would have been); false otherwise.
+  restartNeeded: true when the settings were changed in a real run, so a restart is needed; false when nothing changed or with checkOnly.
+examples:
+  - title: Let Windows manage the page file
+    description: Turn on system-managed sizes for all drives.
+    yaml: |
+      steps:
+        - task: WinPageFile@1
+          name: auto
+          inputs:
+            automatic: true
+        - script: echo "changed=$(auto.changed) restartNeeded=$(auto.restartNeeded)"
+  - title: Fixed page file on drive D
+    description: Give drive D a page file of 4 to 8 GiB, which turns automatic management off.
+    yaml: |
+      steps:
+        - task: WinPageFile@1
+          name: pagefile
+          inputs:
+            drive: D
+            initialSize: 4096
+            maximumSize: 8192
+  - title: Remove the page file of drive C, checked first
+    description: Report whether removing the C page file setting would change anything.
+    yaml: |
+      steps:
+        - task: WinPageFile@1
+          name: plan
+          inputs:
+            automatic: false
+            drive: 'C:'
+            state: absent
+            checkOnly: true
+notes:
+  - With automatic true, leave drive and the sizes empty.
+  - Give initialSize and maximumSize together; 0 and 0 lets Windows pick the size on that drive. Otherwise the initial size is at least 16 MiB and the maximum is at least the initial size.
+  - Leaving both sizes empty keeps a drive's current sizes, or uses 0 and 0 for a new page file.
+  - The task never restarts the machine; read restartNeeded and restart in a later step.
+  - A second run with the same inputs reports changed=false.

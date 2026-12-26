@@ -1,0 +1,49 @@
+# SPDX-License-Identifier: Apache-2.0
+summary: >-
+  Maps a drive letter to a network share for the account the agent runs as, or removes that mapping. With
+  present, a letter that already maps to the same path (and user name, when given) and is connected is left
+  alone; a remembered mapping that is not connected is connected again; a mapping to another path is replaced.
+  When the new mapping fails, as with a wrong password, the old mapping is put back.
+needs: >-
+  A Windows agent that can reach the share. Running as a user maps the letter for that logon only; running as
+  Local System maps it for the whole machine with the machine's own account.
+outputs:
+  changed: true when a mapping was added, replaced, connected again or removed (or, with checkOnly, would have been); false otherwise.
+examples:
+  - title: Map a build share
+    description: Map Z to a share with a service account whose password is a secret variable.
+    yaml: |
+      steps:
+        - task: WinMappedDrive@1
+          name: drive
+          inputs:
+            letter: Z
+            path: \\files.example.test\builds
+            username: EXAMPLE\builder
+            password: $(builderPassword)
+        - script: dir Z:\ && echo "changed=$(drive.changed)"
+  - title: Remove a mapping only when it points to one share
+    description: Remove the Z mapping, but fail instead when Z points somewhere else.
+    yaml: |
+      steps:
+        - task: WinMappedDrive@1
+          name: unmap
+          inputs:
+            letter: Z
+            path: \\files.example.test\builds
+            state: absent
+  - title: Check the mapping as the agent's own account
+    description: Report whether Y would need mapping, connecting with the agent's own account.
+    yaml: |
+      steps:
+        - task: WinMappedDrive@1
+          name: plan
+          inputs:
+            letter: 'Y:'
+            path: \\files.example.test\tools
+            checkOnly: true
+notes:
+  - The password is masked in the log and never compared; to connect with a new password, remove the mapping first.
+  - A letter used by a local disk or another device is refused.
+  - With absent and no path, whatever the letter maps to is removed. username and password are refused with absent.
+  - A second run with the same inputs reports changed=false.

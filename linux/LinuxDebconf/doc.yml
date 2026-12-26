@@ -1,0 +1,59 @@
+# SPDX-License-Identifier: Apache-2.0
+summary: >-
+  Reads the answers debconf holds for a package, or sets one answer before the package is installed or
+  reconfigured, so its setup asks no questions. The current answer is compared first and written only when it
+  differs; a password answer is compared and set without ever reaching the log or a command line. Without
+  vtype the task only reads, and changes nothing.
+needs: >-
+  debconf-show and debconf-set-selections (the debconf and debconf-utils packages) on a Debian or Ubuntu
+  machine. Root to set an answer, and to compare a password.
+outputs:
+  changed: true when an answer or a seen flag was set (or, with checkOnly, would have been); false otherwise, and always false for a read.
+  value: The answer to question after the step, as text. Only set when question is given; empty when the question has no answer.
+  json: All of the package's answers after the step, as a JSON object of question to answer. A password shows as (password omitted). Left unset when over 16 KiB; read resultFile then.
+  resultFile: The path of a JSON file in the job's temporary folder with the same object as json. Kept only until the next job starts.
+examples:
+  - title: Preseed the time zone
+    description: Sets the answers tzdata asks for, before the package is configured.
+    yaml: |
+      steps:
+        - task: LinuxDebconf@1
+          inputs:
+            name: tzdata
+            question: tzdata/Areas
+            vtype: select
+            value: Europe
+        - task: LinuxDebconf@1
+          name: zone
+          inputs:
+            name: tzdata
+            question: tzdata/Zones/Europe
+            vtype: select
+            value: Berlin
+        - script: echo "zone answer=$(zone.value) changed=$(zone.changed)"
+  - title: Preseed a password from a secret
+    description: Sets a password answer without logging it.
+    yaml: |
+      steps:
+        - task: LinuxDebconf@1
+          inputs:
+            name: mysql-server
+            question: mysql-server/root_password
+            vtype: password
+            value: $(dbRootPassword)
+  - title: Read every answer of a package
+    description: Reads the package's answers into the json output and changes nothing.
+    yaml: |
+      steps:
+        - task: LinuxDebconf@1
+          name: loc
+          inputs:
+            name: locales
+        - script: echo '$(loc.json)'
+notes:
+  - value needs question and vtype. vtype needs question. unseen is used only when an answer is set.
+  - boolean and seen take true or false. A password value is required, and must come from a secret variable.
+  - seen sets only the seen flag, and the question must exist already.
+  - The answer must be one line.
+  - Comparing a password in a checkOnly run needs root; without root it counts as a change.
+  - A second run with the same answer reports changed=false.

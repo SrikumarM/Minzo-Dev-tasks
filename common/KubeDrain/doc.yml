@@ -1,0 +1,64 @@
+# SPDX-License-Identifier: Apache-2.0
+summary: >-
+  Takes a node out of service before maintenance, or puts it back after. The step reads the node first; cordon
+  and uncordon change it only when it is not that way already. For drain it runs kubectl's own dry run, which
+  picks the pods to remove and fails on any it may not remove, before the node is cordoned; a node that is
+  already cordoned with no pods left to remove is left as it is.
+needs: >-
+  kubectl on PATH, and a kubeconfig, a kubernetes connection or an API server URL with a token or client
+  certificate that can read and patch nodes and evict or delete pods. Runs on Linux and Windows.
+outputs:
+  changed: >-
+    true when the step drained, cordoned or uncordoned the node (or, with checkOnly, would have); false when it
+    was already that way.
+  result: >-
+    One line on what happened, such as node worker-2 drained, 4 pods removed, or node worker-2 is already
+    uncordoned.
+examples:
+  - title: Drain a node before maintenance
+    description: The common case. Most nodes run DaemonSet pods, so leave them in place.
+    yaml: |
+      steps:
+        - task: KubeDrain@1
+          name: drain
+          inputs:
+            name: worker-2
+            ignoreDaemonsets: true
+            deleteEmptydirData: true
+            waitTimeout: 600
+            connection: my-cluster
+        - bash: echo "$RESULT"
+          env:
+            RESULT: $(drain.result)
+  - title: Put the node back in service
+    description: Make the node schedulable again after the maintenance.
+    yaml: |
+      steps:
+        - task: KubeDrain@1
+          name: back
+          inputs:
+            name: worker-2
+            state: uncordon
+            connection: my-cluster
+  - title: See which pods a drain would remove
+    description: Drain only the pods of one app, with checkOnly first.
+    yaml: |
+      steps:
+        - task: KubeDrain@1
+          name: plan
+          inputs:
+            name: worker-2
+            ignoreDaemonsets: true
+            podSelectors: |
+              app=web
+            terminateGracePeriod: 30
+            kubeconfig: /srv/kube/config
+            checkOnly: true
+        - bash: echo "drain planned $(plan.changed)"
+notes:
+  - With ignoreDaemonsets false, a node that runs any DaemonSet pod fails the drain. Pods without a controller need force.
+  - disableEviction deletes pods directly and skips PodDisruptionBudget checks.
+  - podSelectors take one selector per line; a pod must match every line.
+  - waitTimeout empty or 0 waits as long as the drain takes. Both seconds inputs accept 0 to one year.
+  - With checkOnly the result line still reads as if the change was made, though nothing changed.
+  - A missing node fails the step.

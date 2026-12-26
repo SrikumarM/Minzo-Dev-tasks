@@ -1,0 +1,64 @@
+# SPDX-License-Identifier: Apache-2.0
+summary: >-
+  Frees disk space on a Docker host with the docker CLI's prune commands. Nothing is removed unless its kind is
+  selected (containers, images, networks, volumes, builderCache), and each kind takes its own filters. The task
+  reads what each prune removed and how much space it freed, so a run that removes nothing reports no change.
+  checkOnly lists what would go, from docker ls and inspect, without removing anything.
+needs: >-
+  The docker CLI on PATH, and an agent user that may use the Docker daemon, or a daemon reachable through
+  dockerHost. A volume prune without all=true needs a docker CLI and daemon of API 1.42 or newer. Runs on Linux
+  and Windows agents.
+outputs:
+  changed: true when a prune removed something or freed space (or, with checkOnly, would have); false otherwise.
+  containersSpaceReclaimed: Bytes freed by the container prune, as a number; 0 when containers is not selected or in a check-only run.
+  imagesSpaceReclaimed: Bytes freed by the image prune, as a number; 0 when images is not selected or in a check-only run.
+  volumesSpaceReclaimed: Bytes freed by the volume prune, as a number; 0 when volumes is not selected or in a check-only run.
+  builderCacheSpaceReclaimed: Bytes freed by the build cache prune, as a number; in a check-only run the reclaimable size the daemon reports. 0 when builderCache is not selected.
+  resultFile: The path of a JSON file in the agent's temp folder with the whole result, the same as json. The folder is emptied when the next job starts.
+  json: 'One line of JSON with the lists containers, images, networks, volumes and builderCacheCachesDeleted (empty lists for kinds not selected) and the four space numbers. Not set when over 16 KiB; read resultFile then.'
+examples:
+  - title: Remove old stopped containers and dangling images
+    description: The common case, a nightly clean-up that keeps anything newer than a day.
+    yaml: |
+      steps:
+        - task: DockerPrune@1
+          name: prune
+          inputs:
+            containers: true
+            containersFilters: |
+              until=24h
+            images: true
+            imagesFilters: |
+              until=24h
+        - script: echo "freed $(prune.imagesSpaceReclaimed) bytes of images"
+  - title: See which volumes would go
+    description: List the unused volumes, named ones included, except those labelled keep, and remove nothing.
+    yaml: |
+      steps:
+        - task: DockerPrune@1
+          name: vols
+          inputs:
+            volumes: true
+            volumesFilters: |
+              all=true
+              label!=keep
+            checkOnly: true
+        - bash: echo '$(vols.json)' | jq -r '.volumes[]'
+  - title: Trim the build cache
+    description: Remove build cache older than a week but keep up to 10 GB of it.
+    yaml: |
+      steps:
+        - task: DockerPrune@1
+          name: cache
+          inputs:
+            builderCache: true
+            builderCacheFilters: |
+              until=168h
+            builderCacheKeepStorage: 10GB
+        - script: echo "build cache freed $(cache.builderCacheSpaceReclaimed) bytes"
+notes:
+  - At least one kind must be selected, or the step fails. A second run usually reports changed=false.
+  - Images are only untagged (dangling) ones unless imagesFilters holds dangling=false, which also removes tagged images no container uses.
+  - Volumes are only anonymous ones unless volumesFilters holds all=true. Without it the task refuses a CLI or daemon older than API 1.42, where named volumes would go too.
+  - The space numbers come from the totals the CLI prints, which are rounded, so they are close, not exact. Networks have no space number.
+  - checkOnly is an estimate. Removing containers first can free more images and volumes, and for the build cache only the reclaimable size is shown, without the filters or keep storage.

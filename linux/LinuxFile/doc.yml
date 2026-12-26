@@ -1,0 +1,49 @@
+# SPDX-License-Identifier: Apache-2.0
+summary: >-
+  Makes a path exist as the right kind of thing, or removes it. It creates folders with their parents, makes
+  symbolic and hard links, touches files, and sets the owner, group, mode, times, attributes and SELinux
+  context, each only when it differs. With recurse those settings reach everything inside a folder.
+needs: >-
+  Nothing beyond the agent. Root to set owner or to change paths the agent user cannot; chattr for attributes;
+  SELinux enabled for the SELinux inputs.
+outputs:
+  changed: true when the path was created, removed or relinked, or a setting changed (or, with checkOnly, would have); false otherwise.
+examples:
+  - title: App folder owned by the app user
+    description: Creates the folder with its parents and gives it and all it holds to the app user.
+    yaml: |
+      steps:
+        - task: LinuxFile@1
+          name: dir
+          inputs:
+            path: /srv/app/data
+            state: directory
+            owner: app
+            group: app
+            mode: "2775"
+            recurse: true
+        - script: echo "folder changed=$(dir.changed)"
+  - title: Point current at a release
+    description: Makes or moves the current link to the new release folder.
+    yaml: |
+      steps:
+        - task: LinuxFile@1
+          inputs:
+            path: /srv/app/current
+            state: link
+            src: /srv/app/releases/2.4.0
+  - title: Remove an old release
+    description: Removes the folder with all it holds.
+    yaml: |
+      steps:
+        - task: LinuxFile@1
+          inputs:
+            path: /srv/app/releases/2.3.0
+            state: absent
+notes:
+  - State file fails when the file is missing. Use touch to create an empty one.
+  - Touch sets both times to now, so it reports a change on every run unless the time inputs are fixed or preserve.
+  - src is required for link and hard. A relative symbolic link target is relative to the link's folder.
+  - force replaces a file or an empty folder that stands where a link should be.
+  - mode and attributes are not for a symbolic link.
+  - Apart from touch, a second run with the same inputs reports changed=false.

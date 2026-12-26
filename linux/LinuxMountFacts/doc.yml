@@ -1,0 +1,49 @@
+# SPDX-License-Identifier: Apache-2.0
+summary: >-
+  Lists the file systems of the machine, what is mounted now and what /etc/fstab configures, with each one's
+  device, type, options, and for mounted ones its size and use in bytes, blocks and inodes. Filters keep only
+  some devices or types. The result maps each mount point to its first entry; mount points mounted more than
+  once can also be listed. It never changes anything.
+needs: >-
+  Nothing beyond the agent. /proc mounted for the live mounts.
+outputs:
+  changed: Always false; the task only reads.
+  count: How many mount points the result holds, as a number.
+  resultFile: The path of a JSON file in the job's temporary folder with mountPoints (each mount point to an object with mount, device, fstype, options, dump, passno, source, uuid and the size fields) and, when asked, aggregateMounts. Kept only until the next job starts.
+  json: The same JSON object as resultFile. Left unset when over 16 KiB; read resultFile then.
+examples:
+  - title: Free space of local disks
+    description: Lists ext4 and xfs mounts and prints the JSON result.
+    yaml: |
+      steps:
+        - task: LinuxMountFacts@1
+          name: mounts
+          inputs:
+            fstypes: ext4,xfs
+            sources: dynamic
+        - bash: |
+            echo "$(mounts.count) mounts"
+            jq '.mountPoints["/srv/data"].sizeAvailable' "$(mounts.resultFile)"
+  - title: Network mounts with a timeout
+    description: Reads NFS mounts and leaves out the size of one that does not answer within 5 seconds.
+    yaml: |
+      steps:
+        - task: LinuxMountFacts@1
+          inputs:
+            fstypes: nfs*
+            timeout: 5
+            onTimeout: warn
+  - title: What fstab configures
+    description: Reads only /etc/fstab, without the live mounts.
+    yaml: |
+      steps:
+        - task: LinuxMountFacts@1
+          name: fstab
+          inputs:
+            sources: static
+        - script: echo '$(fstab.json)'
+notes:
+  - sources is read in order and the first entry for a mount point wins. all means dynamic, then static.
+  - With timeout 0 the step waits as long as a dead network mount takes.
+  - A mount point mounted more than once keeps only its first mount, unless includeAggregateMounts is true.
+  - checkOnly does the same as a normal run, as the task only reads.

@@ -1,0 +1,47 @@
+# SPDX-License-Identifier: Apache-2.0
+summary: >-
+  Brings SELinux to the wanted mode, policy and booleans. The mode and policy are written to the config file
+  only when they differ, and a switch between enforcing and permissive also applies at once; a switch to or from
+  disabled, or a new policy, waits for a restart, which the restartNeeded output reports. Booleans are read with
+  getsebool and set only when they differ.
+needs: >-
+  The SELinux tools (getenforce, setenforce, getsebool, setsebool), root for any change, and SELinux running to
+  set booleans.
+outputs:
+  changed: true when the config file, the running mode or a boolean changed (or, with checkOnly, would have); false otherwise.
+  restartNeeded: true when the config file now asks for a mode or policy that only a restart applies; false otherwise.
+examples:
+  - title: Enforcing, with a web boolean
+    description: Makes SELinux enforcing and lets the web server connect to the network.
+    yaml: |
+      steps:
+        - task: LinuxSelinux@1
+          name: se
+          inputs:
+            state: enforcing
+            booleans: httpd_can_network_connect=on
+        - script: echo "changed=$(se.changed) restart needed=$(se.restartNeeded)"
+  - title: Booleans until the next restart
+    description: Sets two booleans for now only, leaving the mode alone.
+    yaml: |
+      steps:
+        - task: LinuxSelinux@1
+          inputs:
+            booleans: |
+              httpd_can_network_connect_db=on
+              httpd_use_nfs=on
+            persistent: false
+  - title: Check the mode
+    description: Reports whether switching to permissive would change anything, and changes nothing.
+    yaml: |
+      steps:
+        - task: LinuxSelinux@1
+          inputs:
+            state: permissive
+            checkOnly: true
+notes:
+  - Leave state, policy or booleans empty to keep them as they are.
+  - A switch to or from disabled, and a new policy, take effect only after a restart. Use LinuxReboot when restartNeeded is true.
+  - The policy must be installed, as a folder next to the config file.
+  - Booleans cannot be set while SELinux is disabled.
+  - A second run with the same inputs reports changed=false.

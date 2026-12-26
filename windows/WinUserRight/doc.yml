@@ -1,0 +1,51 @@
+# SPDX-License-Identifier: Apache-2.0
+summary: >-
+  Changes which accounts hold one user right or privilege in the local security policy, such as
+  SeServiceLogonRight (Log on as a service) or SeBackupPrivilege. Accounts are compared by security id. With
+  add the accounts get the right and others keep it; with remove they lose it; with set they become the only
+  holders. Guards keep the step from locking the agent itself out.
+needs: >-
+  A Windows agent running as administrator, also for checkOnly, as reading the policy needs it.
+outputs:
+  changed: true when the right was given to or taken from an account (or, with checkOnly, would have been); false otherwise.
+  added: The accounts that were given the right, as a comma list such as EXAMPLE\svc-web,BUILTIN\Backup Operators. Empty when none.
+  removed: The accounts that lost the right, as a comma list. Empty when none.
+examples:
+  - title: Let a service account log on as a service
+    description: Add one account to the right and keep the accounts that already hold it.
+    yaml: |
+      steps:
+        - task: WinUserRight@1
+          name: svc
+          inputs:
+            name: SeServiceLogonRight
+            users: EXAMPLE\svc-web
+            action: add
+        - script: echo "added=$(svc.added)"
+  - title: Make the Administrators group the only backup holder
+    description: Set the accounts that may back up files to exactly one group, given by its security id.
+    yaml: |
+      steps:
+        - task: WinUserRight@1
+          name: backup
+          inputs:
+            name: SeBackupPrivilege
+            users: '*S-1-5-32-544'
+            action: set
+        - script: echo "added=$(backup.added) removed=$(backup.removed)"
+  - title: Check removing a batch right
+    description: Report whether an account would lose Log on as a batch job, changing nothing.
+    yaml: |
+      steps:
+        - task: WinUserRight@1
+          name: plan
+          inputs:
+            name: SeBatchLogonRight
+            users: .\olduser
+            action: remove
+            checkOnly: true
+notes:
+  - The default action is set, which takes the right from every account not listed.
+  - The task refuses to give a SeDeny...Right to the agent's own account or a group it is in, and to take SeServiceLogonRight or SeBatchLogonRight from the agent's account when that leaves it without the right.
+  - A domain policy may set the right again at its next refresh.
+  - A second run with the same inputs reports changed=false.

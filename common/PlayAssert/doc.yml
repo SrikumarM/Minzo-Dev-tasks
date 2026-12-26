@@ -1,0 +1,55 @@
+# SPDX-License-Identifier: Apache-2.0
+summary: >-
+  A gate inside a job: each line of that is a template expression, checked in order, and the first one that is
+  false or cannot be evaluated fails the step. The conditions see the job's non-secret variables under vars, by
+  their environment names, plus any names the variables input adds. Use it to stop a deploy early when a branch,
+  a version or an earlier step's output is not what you expect.
+needs: >-
+  Nothing beyond the agent. Runs on Linux and Windows.
+outputs:
+  changed: Always false. The task never changes anything.
+  passed: true when every condition held; false when one failed or could not be evaluated.
+  failedCondition: The text of the condition that failed, as written. Empty when every condition held.
+examples:
+  - title: Deploy only from the main branch
+    description: The common case, one condition on a job variable with a clear error.
+    yaml: |
+      steps:
+        - task: PlayAssert@1
+          name: branch
+          inputs:
+            that: vars.BUILD_SOURCEBRANCHNAME == 'main'
+            failMsg: Deploys run from the main branch only
+  - title: Check values given to the step
+    description: Several conditions on names set through variables, logging only a failure.
+    yaml: |
+      steps:
+        - task: PlayAssert@1
+          name: limits
+          inputs:
+            that: |
+              port | int > 1024
+              replicas >= 2
+              region in ['kul', 'sin']
+            variables: |
+              port: 8080
+              replicas: 3
+              region: kul
+            quiet: true
+  - title: Report which condition failed
+    description: Let the job go on after a failed check and print the condition in a later step.
+    yaml: |
+      steps:
+        - task: PlayAssert@1
+          name: gate
+          continueOnError: true
+          inputs:
+            that: vars.APP_VERSION != ''
+        - script: echo "passed=$(gate.passed) failed on $(gate.failedCondition)"
+          condition: always()
+notes:
+  - Job variables reach the conditions as strings. Use a filter such as int to compare them as numbers.
+  - Secret variables are left out of vars, so a condition cannot read them.
+  - A line may not hold template tags such as {{ or {%, even inside a string.
+  - A name that is not defined fails the step with the line number, the same as a false condition.
+  - The variables input cannot set the name vars. Its keys are letters, digits and _, not starting with a digit.

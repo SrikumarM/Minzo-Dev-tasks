@@ -1,0 +1,28 @@
+# SPDX-License-Identifier: Apache-2.0
+summary: >-
+  Stops a job with an error of your own words. Put a condition on the step so it fails only in the case you want
+  to block, such as a wrong branch or a missing variable, and the message shows in the log and the run timeline.
+needs: >-
+  Nothing beyond the agent. Runs on Linux and Windows.
+outputs:
+  changed: Always false. The task never changes anything.
+examples:
+  - title: Stop a release from the wrong branch
+    description: The common case, a step that fails only when its condition is true.
+    yaml: |
+      steps:
+        - task: PlayFail@1
+          condition: ne(variables['Build.SourceBranchName'], 'main')
+          inputs:
+            msg: Releases run from the main branch only
+  - title: Fail with the default message
+    description: Fail every time, for example to test how a pipeline handles a failed job.
+    yaml: |
+      steps:
+        - task: PlayFail@1
+          continueOnError: true
+        - script: echo "this step still runs"
+notes:
+  - The step always fails, with msg as the error, or The step failed as asked when msg is empty.
+  - checkOnly makes no difference. A check-only run fails too.
+  - Use a condition on the step to choose when it runs.

@@ -1,0 +1,65 @@
+# SPDX-License-Identifier: Apache-2.0
+summary: >-
+  Makes a Docker network match the inputs given. With state present it creates the network when it is missing,
+  and when a setting given differs from the existing network it removes it and creates it again, disconnecting
+  its containers first and connecting them again after; settings left empty are not compared. connected names
+  the containers that must be on the network, and the others are disconnected unless appends is true. With state
+  absent it removes the network when it exists.
+needs: >-
+  The docker CLI on PATH, and an agent user that may use the Docker daemon, or a daemon reachable through
+  dockerHost. A swarm network (overlay driver, swarm scope, attachable or ingress) needs a daemon that is a swarm
+  manager. enableIpv4 needs Docker 28 or later. Runs on Linux and Windows.
+outputs:
+  changed: true when the network or its containers changed (or, with checkOnly, would); false when they already matched.
+  network: >-
+    The network as docker network inspect gives it, as compact JSON, with every driver and address driver option
+    value and the labels that look like a credential shown as (hidden). With checkOnly, the network as it is now.
+    Empty with state absent, with checkOnly for a network that does not exist yet, and when it is over 16 KiB.
+examples:
+  - title: A bridge network with a fixed range and two containers
+    description: The common case, create the network with its subnet and gateway and make sure both containers are on it.
+    yaml: |
+      steps:
+        - task: DockerNetwork@1
+          name: net
+          inputs:
+            name: app-net
+            driver: bridge
+            ipamConfig: |
+              - subnet: 172.20.0.0/16
+                iprange: 172.20.10.0/24
+                gateway: 172.20.0.1
+            labels: |
+              team=web
+            connected: |
+              web
+              worker
+        - script: echo "network changed $(net.changed)"
+  - title: Add a container to an internal network
+    description: Keep the network's containers from reaching outside networks, and connect one more container without disconnecting the others.
+    yaml: |
+      steps:
+        - task: DockerNetwork@1
+          name: backend
+          inputs:
+            name: backend
+            internal: true
+            connected: db
+            appends: true
+  - title: Remove a network that still has containers
+    description: Disconnect every container first, so the network can be removed.
+    yaml: |
+      steps:
+        - task: DockerNetwork@1
+          name: gone
+          inputs:
+            name: old-net
+            state: absent
+            force: true
+notes:
+  - A second run with the same inputs reports changed false. force true with present recreates the network on every run.
+  - Recreating keeps none of the old settings that are not given, and the containers lose the aliases and fixed addresses they had on it.
+  - If the create fails after the old network was removed, the old network is gone; the error names the containers that were disconnected.
+  - absent fails while containers are on the network, also with checkOnly; set force to disconnect them first.
+  - The networks bridge, host and none of Docker itself are never removed or recreated.
+  - Credential-like option and label values are masked in the log, but reach the docker command line, where other local users can see them; the step warns of it.

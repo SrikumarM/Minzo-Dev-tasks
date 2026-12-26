@@ -1,0 +1,42 @@
+# SPDX-License-Identifier: Apache-2.0
+summary: >-
+  Makes a locale available on the machine, so programs can use its language, dates and number formats, or
+  removes it. The task lists the compiled locales first and generates one only when it is missing, with
+  locale-gen on Debian and Ubuntu or localedef elsewhere. setDefault also makes it the system's LANG.
+needs: >-
+  The C library's locale tools, and locale-gen with /etc/locale.gen (the locales package on Debian) or
+  localedef (glibc-locale-source on Red Hat-like systems). Root for any change.
+outputs:
+  changed: true when the locale was generated or removed, or the default LANG was set (or, with checkOnly, would have been); false otherwise.
+examples:
+  - title: Generate and use a locale
+    description: Generates German UTF-8 and makes it the system default.
+    yaml: |
+      steps:
+        - task: LinuxLocale@1
+          name: loc
+          inputs:
+            name: de_DE.UTF-8
+            setDefault: true
+        - script: echo "locale changed=$(loc.changed)"
+  - title: Make sure a locale exists
+    description: Generates the locale only when it is not compiled yet.
+    yaml: |
+      steps:
+        - task: LinuxLocale@1
+          inputs:
+            name: en_US.UTF-8
+  - title: Remove a locale
+    description: Removes a locale nobody uses any more.
+    yaml: |
+      steps:
+        - task: LinuxLocale@1
+          inputs:
+            name: fr_FR.UTF-8
+            state: absent
+notes:
+  - Case and utf8 against UTF-8 do not matter in the name.
+  - On Debian the locale must be listed in /usr/share/i18n/SUPPORTED.
+  - setDefault needs state present. It uses localectl when systemd runs, else /etc/default/locale or /etc/locale.conf.
+  - A locale built into the C library cannot be removed.
+  - A second run with the same inputs reports changed=false.

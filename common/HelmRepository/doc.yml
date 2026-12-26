@@ -1,0 +1,51 @@
+# SPDX-License-Identifier: Apache-2.0
+summary: >-
+  Keeps a named chart repository in, or out of, the helm configuration of the agent's user, so later helm steps
+  can use repo/chart names. The step reads helm repo list and compares by name and address (a trailing / does
+  not count). It adds the repository when the name is missing, does nothing when it already points to the same
+  address, and fails when it points elsewhere, unless forceUpdate is true.
+needs: >-
+  helm on PATH for the agent's user, and network access to the repository when it is added. Runs on Linux and
+  Windows.
+outputs:
+  changed: >-
+    true when the step added, replaced or removed the repository (or, with checkOnly, would have); false when it
+    was already as asked.
+examples:
+  - title: Add a public chart repository
+    description: The common case. A second run with the same name and address changes nothing.
+    yaml: |
+      steps:
+        - task: HelmRepository@1
+          name: repo
+          inputs:
+            repoName: charts
+            repoUrl: https://charts.example.com
+        - script: echo "repository changed=$(repo.changed)"
+  - title: Add a private repository with a login
+    description: The password comes from a secret variable and reaches helm on its standard input only.
+    yaml: |
+      steps:
+        - task: HelmRepository@1
+          name: repo
+          inputs:
+            repoName: internal
+            repoUrl: https://charts.example.test/internal
+            repoUsername: ci-bot
+            repoPassword: $(chartsPassword)
+            forceUpdate: true
+  - title: Remove a repository
+    description: Remove it when it is there; a missing one changes nothing.
+    yaml: |
+      steps:
+        - task: HelmRepository@1
+          name: repo
+          inputs:
+            repoName: old-charts
+            repoState: absent
+notes:
+  - A login over plain http is refused, except to this machine, such as http://localhost. Without a login an http address is allowed.
+  - A user name or password inside repoUrl is refused. Give them in repoUsername and repoPassword, which go together.
+  - helm cannot show a stored login, so a repository with the same name and address counts as unchanged even when the login differs. Use forceUpdate to change a login.
+  - forceUpdate true adds the repository again every run, so it always reports a change.
+  - repoUrl is needed when repoState is present, not for absent.

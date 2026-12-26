@@ -1,0 +1,46 @@
+# SPDX-License-Identifier: Apache-2.0
+summary: >-
+  Reads one swarm service with docker service inspect and gives it as JSON, so later steps can check its
+  image, replicas, ports or update state. Values that can hold a credential are hidden before the JSON is
+  written. A missing service is not an error; exists is then false and the JSON is null.
+needs: >-
+  The docker CLI on PATH, and the daemon it talks to must be a swarm manager. Runs on Linux and Windows.
+outputs:
+  changed: Always false. The task never changes anything.
+  exists: true when the service exists; false otherwise.
+  resultFile: The path of a JSON file in the agent's temp folder with the same JSON as json. Always written.
+  json: The service's inspect object as JSON, with Env values, every driver option value, command words after the program and labels that look like credentials shown as (hidden), and URLs without their user and query. null when the service does not exist. Not set when it is over 16 KiB; read resultFile then.
+examples:
+  - title: Read a service
+    description: The common case. Logs the service as JSON.
+    yaml: |
+      steps:
+        - task: DockerSwarmServiceInfo@1
+          name: svc
+          inputs:
+            name: web
+        - script: echo '$(svc.json)'
+  - title: Act only when the service exists
+    description: Check exists before a step that needs the service.
+    yaml: |
+      steps:
+        - task: DockerSwarmServiceInfo@1
+          name: svc
+          inputs:
+            name: api
+        - bash: |
+            if [ "$(svc.exists)" = "true" ]; then echo "api is deployed"; else echo "api is missing"; fi
+  - title: Read one field from the result file
+    description: Use resultFile for a large service. This form needs jq on the agent.
+    yaml: |
+      steps:
+        - task: DockerSwarmServiceInfo@1
+          name: svc
+          inputs:
+            name: web
+        - bash: jq '.Spec.TaskTemplate.ContainerSpec.Image' "$(svc.resultFile)"
+notes:
+  - name may be a service name or ID.
+  - checkOnly makes no difference, because the task changes nothing.
+  - The JSON never holds Env values or driver option values. Change the service with DockerSwarmService, not from this output.
+  - With tls but not validateCerts the daemon's certificate is not checked, and the step logs a warning.

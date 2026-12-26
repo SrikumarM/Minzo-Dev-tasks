@@ -1,0 +1,35 @@
+# SPDX-License-Identifier: Apache-2.0
+summary: >-
+  Lists the IIS websites of the agent's machine, or one by name, with each site's id, state, folder,
+  application pool, preload and auto start settings and its bindings. Each binding comes with its protocol, ip,
+  port, host name, SNI and central store flags and certificate. It changes nothing.
+needs: >-
+  A Windows agent running as administrator with IIS installed, as only administrators may read
+  applicationHost.config.
+outputs:
+  changed: Always false; this task changes nothing.
+  exists: true when at least one site matched; false otherwise.
+  count: The number of sites listed, as a number.
+  resultFile: The path of a JSON file with the full result, readable by later steps of the same job only.
+  json: The full result as JSON, an object with exists and a sites list (name, id, state, physicalPath, applicationPool, preloadEnabled, serverAutoStart, bindings); not set when it is over 16 KiB, then read resultFile.
+examples:
+  - title: Does a site exist
+    description: Check whether a website is there.
+    yaml: |
+      steps:
+        - task: WinIisWebsiteInfo@1
+          name: site
+          inputs:
+            name: ExampleSite
+        - script: echo exists=$(site.exists)
+  - title: List every site
+    description: List all websites with their bindings and print the result file.
+    yaml: |
+      steps:
+        - task: WinIisWebsiteInfo@1
+          name: sites
+        - script: type "$(sites.resultFile)"
+notes:
+  - The name is matched exactly, without case; there are no wildcards.
+  - Many sites with many bindings give a result too big for json; read resultFile then.
+  - resultFile is removed when the next job starts.

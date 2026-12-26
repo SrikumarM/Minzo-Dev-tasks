@@ -1,0 +1,54 @@
+# SPDX-License-Identifier: Apache-2.0
+summary: >-
+  Reads a YAML or JSON file, or every such file in a folder, and sets each top-level key as a variable for the
+  later steps of the job and as an output of the step. Files of a folder are read in name order, then its
+  subfolders, and a later file's key replaces an earlier one, or with merge is joined with it key by key. Use it
+  to keep per-environment settings in the repository instead of in pipeline variables.
+needs: >-
+  Nothing beyond the agent. The files must be readable by the agent's user. Runs on Linux and Windows.
+outputs:
+  changed: Always false. The task only sets variables.
+  includedVarFiles: >-
+    The files read, in reading order, as a JSON list of absolute paths, such as ["/srv/app/vars/prod.yml"]. An
+    empty list [] when the folder held no file to read. Not set when the list is over 32 KiB.
+examples:
+  - title: Read one settings file
+    description: The common case, every key of one file as a variable such as $(region).
+    yaml: |
+      steps:
+        - task: PlayIncludeVars@1
+          name: settings
+          inputs:
+            file: deploy/vars/prod.yml
+        - script: echo "deploying to $(region) with $(replicas) replicas"
+  - title: Read a folder and merge nested settings
+    description: Read the top folder and one level of subfolders, skipping backup files, joining nested mappings.
+    yaml: |
+      steps:
+        - task: PlayIncludeVars@1
+          name: vars
+          inputs:
+            dir: deploy/vars
+            depth: 2
+            ignoreFiles: \.bak
+            ignoreUnknownExtensions: true
+            hashBehaviour: merge
+        - bash: echo '$(vars.includedVarFiles)'
+  - title: Put every key under one name
+    description: Set one variable holding all keys as one JSON object, to pass on as a whole (the last step needs jq).
+    yaml: |
+      steps:
+        - task: PlayIncludeVars@1
+          name: app
+          inputs:
+            dir: config
+            filesMatching: ^prod
+            name: appConfig
+        - bash: echo '$(appConfig)' | jq .
+notes:
+  - Give file or dir, not both. depth, filesMatching, ignoreFiles, extensions and ignoreUnknownExtensions work only with dir.
+  - Every value shows in the step log. Keep passwords in secret variables, not in these files.
+  - A value that is a mapping or a list is set as compact JSON. A null is set as empty text.
+  - In YAML, quote versions such as '3.10'; unquoted it is the number 3.1. Anchors, tags and several documents in one file are not supported.
+  - Keys that start with agent., build., system., pipeline., environment., strategy. or resources. are refused, as are changed and includedVarFiles, and two keys that differ only in letter case.
+  - A job's outputs together may hold about 64 KiB. Over that the step warns, and the agent drops the job's outputs when the job ends.

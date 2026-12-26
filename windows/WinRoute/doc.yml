@@ -1,0 +1,46 @@
+# SPDX-License-Identifier: Apache-2.0
+summary: >-
+  Keeps a static IPv4 route in the kept (persistent) route list, so Windows adds it again after every restart.
+  With present the route to the destination through the gateway is added with route.exe -p; a kept route with
+  another metric is removed and added again. With absent the route is removed now and from the kept list,
+  either every kept route to the destination or only the one through a given gateway.
+needs: >-
+  A Windows agent running as administrator, with route.exe (part of Windows). checkOnly needs only read rights.
+outputs:
+  changed: true when a route was added, replaced or removed (or, with checkOnly, would have been); false otherwise.
+examples:
+  - title: Add a route to a private network
+    description: Reach 10.20.0.0/16 through a router on the local network, kept across restarts.
+    yaml: |
+      steps:
+        - task: WinRoute@1
+          name: route
+          inputs:
+            destination: 10.20.0.0/16
+            gateway: 10.0.0.1
+            metric: 10
+        - script: echo "changed=$(route.changed)"
+  - title: Remove every route to a network
+    description: Take out all kept routes to one destination, whatever their gateway.
+    yaml: |
+      steps:
+        - task: WinRoute@1
+          name: drop
+          inputs:
+            destination: 10.30.0.0/16
+            state: absent
+  - title: Check a host route
+    description: Report whether a route to one host would be added, changing nothing.
+    yaml: |
+      steps:
+        - task: WinRoute@1
+          name: plan
+          inputs:
+            destination: 10.0.5.7/32
+            gateway: 10.0.0.254
+            checkOnly: true
+notes:
+  - IPv4 only. The destination must be in CIDR form with the host part zero, such as 10.20.0.0/16.
+  - The default route 0.0.0.0/0 is refused, so a step cannot cut the agent off its network.
+  - gateway is required with present.
+  - A second run with the same inputs reports changed=false.

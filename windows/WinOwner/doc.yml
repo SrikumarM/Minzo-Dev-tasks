@@ -1,0 +1,46 @@
+# SPDX-License-Identifier: Apache-2.0
+summary: >-
+  Makes an account the owner of a file or folder, and with recurse of everything inside the folder. Owners are
+  compared by SID, so the account can be given by name, as domain\name or name@domain, or as a SID; only the
+  items whose owner differs are changed. Links and junctions are never followed, so nothing outside the path
+  changes.
+needs: >-
+  A Windows agent. Making an account other than the agent's own the owner needs
+  an agent running as administrator; checkOnly works without it.
+outputs:
+  changed: true when the owner of at least one item was changed (or, with checkOnly, would have been); false otherwise.
+examples:
+  - title: Make the Administrators group own an app folder
+    description: Set the owner of a folder and everything inside it.
+    yaml: |
+      steps:
+        - task: WinOwner@1
+          name: own
+          inputs:
+            path: C:\apps\web
+            user: BUILTIN\Administrators
+            recurse: true
+        - script: echo "changed=$(own.changed)"
+  - title: Set the owner of one file by SID
+    description: Give one file to the Administrators group, named by its SID.
+    yaml: |
+      steps:
+        - task: WinOwner@1
+          name: file
+          inputs:
+            path: C:\apps\web\web.config
+            user: S-1-5-32-544
+  - title: Check the owner only
+    description: Report whether a folder's owner would change, without administrator rights.
+    yaml: |
+      steps:
+        - task: WinOwner@1
+          name: plan
+          inputs:
+            path: C:\apps\web
+            user: EXAMPLE\builder
+            checkOnly: true
+notes:
+  - The path must exist; a drive or share root, a link or a junction is refused.
+  - With recurse, links and junctions inside the folder are skipped and logged.
+  - A second run with the same inputs reports changed=false.

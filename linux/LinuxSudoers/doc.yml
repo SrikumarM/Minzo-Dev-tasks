@@ -1,0 +1,48 @@
+# SPDX-License-Identifier: Apache-2.0
+summary: >-
+  Gives a user or a group the right to run some commands with sudo, through one rule file in /etc/sudoers.d.
+  The task renders the rule from the inputs, checks it with visudo, and puts it in place only when the file
+  differs; a rule visudo refuses never reaches sudo, so a typo cannot lock everyone out. State absent removes
+  the file.
+needs: >-
+  The sudo package, with visudo on PATH. Root.
+outputs:
+  changed: true when the rule file was written or removed (or, with checkOnly, would have been); false otherwise.
+examples:
+  - title: Let a deploy user restart the app
+    description: Lets one user restart one service without a password.
+    yaml: |
+      steps:
+        - task: LinuxSudoers@1
+          name: rule
+          inputs:
+            name: deploy-restart
+            user: deploy
+            commands: |
+              /usr/bin/systemctl restart app
+              /usr/bin/systemctl status app
+            noPassword: true
+        - script: echo "sudo rule changed=$(rule.changed)"
+  - title: A group runs commands as another user
+    description: Lets the members of a group run a tool as the app user.
+    yaml: |
+      steps:
+        - task: LinuxSudoers@1
+          inputs:
+            name: ops-app-tool
+            group: ops
+            commands: /srv/app/bin/app-admin
+            runAs: app
+  - title: Remove a rule
+    description: Removes the rule file.
+    yaml: |
+      steps:
+        - task: LinuxSudoers@1
+          inputs:
+            name: deploy-restart
+            state: absent
+notes:
+  - name may hold letters, digits, _ and - only. sudo skips files whose name has a dot.
+  - Set user or group, not both. commands and user or group are required with state present.
+  - Each command is an absolute path with optional arguments, or ALL. Commas, backslashes and the hash sign are refused.
+  - A second run with the same inputs reports changed=false.

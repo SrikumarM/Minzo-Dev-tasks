@@ -1,0 +1,50 @@
+# SPDX-License-Identifier: Apache-2.0
+summary: >-
+  Installs or removes Windows Server roles and features, or enables or disables optional features on a Windows
+  client. Each feature's install state is read first, and only features not in the wanted state are changed.
+  Sub features and management tools can be included, and the files can come from a local source for machines
+  that cannot download them.
+needs: >-
+  A Windows agent running as administrator, with Windows PowerShell. On Windows Server it uses the Server
+  Manager feature commands; on a client, the optional feature commands.
+outputs:
+  changed: true when at least one feature was installed or removed (or, with checkOnly, would have been); false otherwise.
+  restartNeeded: true when Windows said a restart is needed to finish the change; false otherwise.
+examples:
+  - title: Install the web server role
+    description: Install IIS with its management tools and show whether a restart is needed.
+    yaml: |
+      steps:
+        - task: WinFeature@1
+          name: iis
+          inputs:
+            names: |
+              Web-Server
+              Web-Asp-Net45
+            includeManagementTools: true
+        - script: echo changed=$(iis.changed) restart=$(iis.restartNeeded)
+  - title: Install from a local source
+    description: Install .NET Framework 3.5 from the side-by-side folder of the install media.
+    yaml: |
+      steps:
+        - task: WinFeature@1
+          inputs:
+            names: NET-Framework-Core
+            source: D:\sources\sxs
+  - title: Check removing a client feature
+    description: Report whether disabling an optional feature on a client would change anything.
+    yaml: |
+      steps:
+        - task: WinFeature@1
+          name: rm
+          inputs:
+            names: TelnetClient
+            state: absent
+            checkOnly: true
+        - script: echo would-change=$(rm.changed)
+notes:
+  - Use the feature's name, such as Web-Server, not its display name; a name the machine does not know fails the step.
+  - includeManagementTools applies to Windows Server only and is ignored, with a warning, on a client.
+  - With includeSubFeatures on Windows Server, a feature counts as present only when all its sub features are.
+  - The task never restarts the machine; it warns when a restart is needed.
+  - A second run with the same inputs reports changed=false.

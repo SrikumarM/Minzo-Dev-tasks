@@ -1,0 +1,44 @@
+# SPDX-License-Identifier: Apache-2.0
+summary: >-
+  Sets a kernel parameter, such as IP forwarding or a network buffer size, and keeps it in a sysctl file so it
+  comes back after a restart. The running value under /proc/sys and the line in the file are each changed only
+  when they differ; spaces and tabs between several values do not count. State absent removes the line from
+  the file and leaves the running value until the next restart.
+needs: >-
+  Linux with /proc mounted, and root for any change.
+outputs:
+  changed: true when the running value or the sysctl file changed (or, with checkOnly, would have); false otherwise.
+examples:
+  - title: Turn on IP forwarding
+    description: Sets the value now and keeps it in the default file.
+    yaml: |
+      steps:
+        - task: LinuxSysctl@1
+          name: fwd
+          inputs:
+            name: net.ipv4.ip_forward
+            value: "1"
+        - script: echo "sysctl changed=$(fwd.changed)"
+  - title: Several values, at the next start
+    description: Writes a port range to its own file without changing the running value.
+    yaml: |
+      steps:
+        - task: LinuxSysctl@1
+          inputs:
+            name: net.ipv4.ip_local_port_range
+            value: 32768 60999
+            sysctlFile: /etc/sysctl.d/60-ports.conf
+            apply: false
+  - title: Remove a setting from the file
+    description: Removes the line; the running value stays until the machine restarts.
+    yaml: |
+      steps:
+        - task: LinuxSysctl@1
+          inputs:
+            name: vm.swappiness
+            state: absent
+notes:
+  - value is required with state present, and must be left empty with state absent.
+  - The parameter must exist under /proc/sys for state present.
+  - sysctlFile is a .conf file directly in /etc/sysctl.d, or /etc/sysctl.conf.
+  - A second run with the same inputs reports changed=false.

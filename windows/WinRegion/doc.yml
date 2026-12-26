@@ -1,0 +1,51 @@
+# SPDX-License-Identifier: Apache-2.0
+summary: >-
+  Sets the regional settings of a machine: the home location (a GeoID) and the regional format of the account
+  the agent runs as, and the system locale for programs that do not use Unicode. With copySettings it then
+  copies the agent account's regional settings and keyboard layouts to the welcome screen and to the default
+  profile new users start from. Each part is read first and written only when it differs.
+needs: >-
+  A Windows agent. Changing the system locale and copySettings need an agent running as administrator; the
+  home location and format of the agent's own account do not.
+outputs:
+  changed: true when a setting was changed or copied (or, with checkOnly, would have been); false otherwise.
+  rebootRequired: >-
+    true when the system locale set for the next restart differs from the one in use (also when an earlier run
+    set it), or when settings were copied to the profiles; false otherwise.
+  restartNeeded: The same value as rebootRequired.
+examples:
+  - title: Set UK regional settings for the whole machine
+    description: Set the home location, the format and the system locale, and copy them to the welcome screen and new users.
+    yaml: |
+      steps:
+        - task: WinRegion@1
+          name: region
+          inputs:
+            location: 242
+            format: en-GB
+            unicodeLanguage: en-GB
+            copySettings: true
+        - script: echo "changed=$(region.changed) rebootRequired=$(region.rebootRequired)"
+  - title: Change only the regional format
+    description: Use German date and number formats for the agent's account.
+    yaml: |
+      steps:
+        - task: WinRegion@1
+          name: format
+          inputs:
+            format: de-DE
+  - title: Check the system locale
+    description: Report whether the system locale would change, changing nothing.
+    yaml: |
+      steps:
+        - task: WinRegion@1
+          name: plan
+          inputs:
+            unicodeLanguage: ja-JP
+            checkOnly: true
+notes:
+  - Inputs left empty keep what the machine has.
+  - Location and format belong to the account the agent runs as; under LocalSystem that is also the welcome screen's.
+  - The system locale takes effect at the next restart; this task never restarts the machine.
+  - checkOnly without administrator rights warns and does not compare the default profile.
+  - A second run with the same inputs reports changed=false.

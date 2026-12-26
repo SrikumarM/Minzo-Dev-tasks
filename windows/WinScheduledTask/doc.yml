@@ -1,0 +1,71 @@
+# SPDX-License-Identifier: Apache-2.0
+summary: >-
+  Keeps one Task Scheduler task as the step describes it. A missing task is created, with its folder when
+  needed; an existing one has only the parts that differ changed: its actions, triggers, the account it runs
+  as, and settings such as time limit, restarts and battery rules. Inputs left empty keep what the task has.
+  Simple tasks use command and trigger; for several programs or other kinds of trigger give actions and
+  triggers as a YAML or JSON list.
+needs: >-
+  A Windows agent running as administrator to create, change or delete a task. Reading most tasks, and so
+  checkOnly, needs no administrator rights.
+outputs:
+  changed: true when the task was created, changed or deleted (or, with checkOnly, would have been); false otherwise.
+examples:
+  - title: Run a backup every night as SYSTEM
+    description: Create a daily task in its own folder that runs one program at 03:30.
+    yaml: |
+      steps:
+        - task: WinScheduledTask@1
+          name: backup
+          inputs:
+            name: NightlyBackup
+            folder: \Example\
+            command: C:\tools\backup.exe
+            arguments: /full /target:D:\backups
+            trigger: daily
+            startTime: '03:30'
+            executionTimeLimit: PT2H
+            description: Nightly backup of the app data
+        - script: echo "changed=$(backup.changed)"
+  - title: Several actions and triggers as an account
+    description: Run two programs on weekdays and every 15 minutes during the day, as a service account whose password is a secret variable.
+    yaml: |
+      steps:
+        - task: WinScheduledTask@1
+          name: sync
+          inputs:
+            name: AppSync
+            user: EXAMPLE\svc-sync
+            password: $(syncPassword)
+            runLevel: highest
+            actions: |
+              - path: C:\apps\sync\prepare.exe
+              - path: C:\apps\sync\sync.exe
+                arguments: --all
+                workingDirectory: C:\apps\sync
+            triggers: |
+              - type: weekly
+                daysOfWeek: [monday, tuesday, wednesday, thursday, friday]
+                startBoundary: 2027-01-04T07:00:00
+                repetition:
+                  interval: PT15M
+                  duration: PT10H
+            restartCount: 3
+            restartInterval: PT5M
+  - title: Remove an old task, checked first
+    description: Report whether a task would be deleted, changing nothing.
+    yaml: |
+      steps:
+        - task: WinScheduledTask@1
+          name: old
+          inputs:
+            name: LegacyCleanup
+            state: absent
+            checkOnly: true
+notes:
+  - command and actions cannot both be set, nor trigger and triggers. Creating a task needs command or actions.
+  - The password is masked in the log and reaches Windows in an environment variable, never on a command line.
+  - A stored password cannot be read back, so a changed password alone is set only with updatePassword true, which reports a change on every run.
+  - Write Windows paths in actions plain or in single quotes; in double quotes a backslash starts an escape.
+  - Absent deletes the task and keeps its folder.
+  - A second run with the same inputs reports changed=false.

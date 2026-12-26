@@ -1,0 +1,64 @@
+# SPDX-License-Identifier: Apache-2.0
+summary: >-
+  Keeps a local user account as the pipeline wants it: id, groups, shell, home, comment, password hash, lock,
+  expiry and password ageing, or removes the account. The account is read first and only the settings that
+  differ are changed, with the shadow tools. It can also make an SSH key pair for the user and give the public
+  key to later steps.
+needs: >-
+  The shadow tools useradd, usermod, userdel, chage and chpasswd (the passwd package on Debian, shadow on
+  Alpine), and ssh-keygen for generateSshKey. Root for any change, and to compare the password hash, lock,
+  expiry and ageing.
+outputs:
+  changed: true when the account was created, changed or removed, or an SSH key was made (or, with checkOnly, would have been); false otherwise.
+  uid: The user's id after the step, as a number. Not set with state absent.
+  home: The user's home folder after the step. Not set with state absent.
+  sshKeyFile: With generateSshKey, the absolute path of the private key. Not set otherwise.
+  sshPublicKey: With generateSshKey, the public key line, such as ssh-ed25519 AAAA... comment. Not set otherwise.
+  sshFingerprint: With generateSshKey, the key's fingerprint in the form SHA256 followed by a colon and base64. Not set otherwise.
+examples:
+  - title: Service account with fixed id and groups
+    description: Creates the app user with a known id, no login shell and two extra groups.
+    yaml: |
+      steps:
+        - task: LinuxUser@1
+          name: usr
+          inputs:
+            name: app
+            uid: 2001
+            group: app
+            groups: docker,adm
+            shell: /usr/sbin/nologin
+            system: true
+            comment: App service account
+        - script: echo "uid=$(usr.uid) home=$(usr.home) changed=$(usr.changed)"
+  - title: Deploy user with a password and an SSH key
+    description: Sets the first password from a secret hash and makes an Ed25519 key for the user.
+    yaml: |
+      steps:
+        - task: LinuxUser@1
+          name: deploy
+          inputs:
+            name: deploy
+            shell: /bin/bash
+            passwordHash: $(deployPasswordHash)
+            updatePassword: onCreate
+            generateSshKey: true
+            sshKeyType: ed25519
+            sshKeyComment: deploy@web01
+        - script: echo "public key is $(deploy.sshPublicKey), $(deploy.sshFingerprint)"
+  - title: Remove a user and their home
+    description: Removes the account with its home folder and mail spool.
+    yaml: |
+      steps:
+        - task: LinuxUser@1
+          inputs:
+            name: olduser
+            state: absent
+            removeHome: true
+notes:
+  - passwordHash is a crypt hash, never the password itself. Pass it from a secret variable; it is masked in the log.
+  - createHome, system, seuser, skeleton and umask are used only when the user is created. skeleton needs createHome true.
+  - appendGroups true adds the listed groups and keeps the others; false makes them the only ones.
+  - An existing SSH key is kept unless force is true, which makes a new key on every run.
+  - Comparing the password hash, lock, expiry or ageing needs root, also with checkOnly.
+  - A second run with the same inputs reports changed=false, except with force and generateSshKey.

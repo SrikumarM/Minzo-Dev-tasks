@@ -1,0 +1,45 @@
+# SPDX-License-Identifier: Apache-2.0
+summary: >-
+  Makes sure a path is an existing file, a folder (created with its parents when missing), or gone, and sets or
+  clears its read-only and hidden attributes. Touch creates an empty file when missing and sets its times to
+  now. Only what differs is changed, except touch, which always counts as a change.
+needs: >-
+  A Windows agent whose account may write the path.
+outputs:
+  changed: true when the path was created, removed, touched or had its attributes changed (or, with checkOnly, would have); false otherwise.
+examples:
+  - title: Create a folder
+    description: Make sure a log folder exists, with its parents.
+    yaml: |
+      steps:
+        - task: WinFile@1
+          name: logs
+          inputs:
+            path: C:\apps\web\logs
+            state: directory
+        - script: echo changed=$(logs.changed)
+  - title: Make a file read-only
+    description: Set the read-only attribute of a file that must exist already.
+    yaml: |
+      steps:
+        - task: WinFile@1
+          inputs:
+            path: C:\apps\web\app.config
+            readonly: true
+            hidden: false
+  - title: Check removing a folder
+    description: Report whether removing a folder and everything in it would change anything.
+    yaml: |
+      steps:
+        - task: WinFile@1
+          name: rm
+          inputs:
+            path: C:\apps\web\cache
+            state: absent
+            checkOnly: true
+        - script: echo would-change=$(rm.changed)
+notes:
+  - The state file only sets attributes and fails when the file is missing; use touch to create it.
+  - The state absent removes a folder with everything in it, read-only files included; readonly and hidden do not apply to it.
+  - Touch always reports changed=true.
+  - A drive or share root is refused.

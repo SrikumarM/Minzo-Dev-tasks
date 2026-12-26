@@ -1,0 +1,70 @@
+# SPDX-License-Identifier: Apache-2.0
+summary: >-
+  Keeps one swarm service the way the inputs describe it. It reads the service with docker service inspect
+  and compares only the options given. What differs is changed in place with docker service update, a rolling
+  update. A change of mode, or of a replicated job's replicas, removes the service and creates it again. A list or mapping input such as env,
+  labels, mounts or publish is the whole set, so entries the service has that the input lacks are removed.
+needs: >-
+  The docker CLI on PATH, and the daemon it talks to must be a swarm manager. resolveImage needs the docker
+  buildx plugin and access to the image's registry from the agent. withRegistryAuth needs a docker login by the
+  agent's user. Runs on Linux and Windows.
+outputs:
+  changed: true when the service was created, updated or removed (or, with checkOnly, would be); false otherwise.
+  swarmService: The service as docker service inspect gives it, as compact JSON. Env values, every driver option value, command words after the program and labels that look like credentials are shown as (hidden), and URLs lose their user and query. Empty after absent, for a new service with checkOnly, and when the JSON is over 16 KiB.
+  rebuilt: true when the service was (or, with checkOnly, would be) removed and created again because an option cannot change in place; false otherwise.
+  changes: A JSON list of the names of the options that differed, such as image, env or restartConfig.delay. An empty list for a new service, after absent, or when nothing differed.
+examples:
+  - title: Deploy a web service
+    description: The common case. Creates the service, or rolls out only what changed.
+    yaml: |
+      steps:
+        - task: DockerSwarmService@1
+          name: web
+          inputs:
+            name: web
+            image: registry.example.com/shop/web:1.4.2
+            replicas: 3
+            withRegistryAuth: true
+            publish: |
+              [{publishedPort: 8080, targetPort: 80}]
+            env: |
+              APP_MODE=production
+              DB_PASSWORD=$(dbPassword)
+            updateConfig: |
+              {parallelism: 1, delay: 10s, order: start-first}
+        - script: echo 'changed options $(web.changes)'
+  - title: Run one task on every node
+    description: A global service with a volume mount, placement and a fresh digest for its tag.
+    yaml: |
+      steps:
+        - task: DockerSwarmService@1
+          name: metrics
+          inputs:
+            name: metrics-agent
+            image: registry.example.com/tools/metrics-agent:2
+            resolveImage: true
+            mode: global
+            mounts: |
+              [{source: metrics-data, target: /var/lib/metrics, type: volume}]
+            placement: |
+              {constraints: [node.platform.os==linux]}
+            limits: |
+              {cpus: 0.5, memory: 256m}
+            diff: true
+        - script: echo "removed and created again $(metrics.rebuilt)"
+  - title: Remove an old service
+    description: Removes the service when it exists. A second run changes nothing.
+    yaml: |
+      steps:
+        - task: DockerSwarmService@1
+          name: old
+          inputs:
+            name: web-old
+            state: absent
+notes:
+  - Options left empty are not compared and stay as they are. A service ID is not taken as its name.
+  - env values reach the CLI only through a private temp file or its own environment, never the command line, and they are hidden in the diff and in swarmService. Changing an existing variable named like PATH, HOME, TMP, DOCKER_*, LD_*, GODEBUG or *_PROXY fails; remove the service first.
+  - Driver option values in mounts, networks and logging that look like a password are masked in the log but are on the docker command line, where other local users can see them in the process list. The step logs a warning.
+  - A change of mode, or of a replicated job's replicas, removes the service and creates it again with only the options given, and rebuilt is true. The step waits up to 30 seconds for the old service to go.
+  - Create and update do not wait for the tasks to start. forceUpdate restarts every task on every run, so every run reports a change. withRegistryAuth sends the agent user's registry login to the swarm nodes only when a create or update runs; on its own it changes nothing.
+  - With tls but not validateCerts the daemon's certificate is not checked, and the step logs a warning.

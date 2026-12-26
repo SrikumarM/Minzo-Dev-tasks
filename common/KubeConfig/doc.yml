@@ -1,0 +1,85 @@
+# SPDX-License-Identifier: Apache-2.0
+summary: >-
+  Builds the kubeconfig that later kubectl or helm steps use, from clusters, users and contexts given as YAML.
+  The step reads the file at path (a missing one starts empty), lays each entry over the entry of the same name
+  by its behavior (merge, replace, keep or remove), and compares the result with what is at the destination. It
+  writes only when the content differs, so a second run with the same inputs changes nothing. The task only
+  edits a file; it never talks to a cluster.
+needs: >-
+  Nothing beyond the agent. Runs on Linux and Windows.
+outputs:
+  changed: >-
+    true when the step wrote the file or tightened its mode (or, with checkOnly, would have); false when it was
+    already as asked.
+  dest: The full path of the kubeconfig written or checked, path itself when dest is empty.
+  currentContext: The current context of the result. Empty when it has none.
+examples:
+  - title: Add a cluster, a user and a context
+    description: The common case. The token comes from a secret variable and is masked.
+    yaml: |
+      steps:
+        - task: KubeConfig@1
+          name: kc
+          inputs:
+            path: ~/.kube/config
+            clusters: |
+              - name: prod
+                cluster:
+                  server: https://10.0.0.10:6443
+                  certificate-authority: /srv/kube/ca.pem
+            users: |
+              - name: deployer
+                user:
+                  token: "$(clusterToken)"
+            contexts: |
+              - name: prod
+                context:
+                  cluster: prod
+                  user: deployer
+                  namespace: shop
+            currentContext: prod
+        - script: echo "kubeconfig $(kc.dest) uses $(kc.currentContext)"
+  - title: Remove an old context and its cluster
+    description: Check first what would change, with checkOnly.
+    yaml: |
+      steps:
+        - task: KubeConfig@1
+          name: kc
+          inputs:
+            path: /srv/kube/config
+            contexts: |
+              - name: old-test
+                behavior: remove
+            clusters: |
+              - name: old-test
+                behavior: remove
+            checkOnly: true
+  - title: Write a merged copy for one job
+    description: Start from a shared file and write the result to another file, here with a client certificate.
+    yaml: |
+      steps:
+        - task: KubeConfig@1
+          name: kc
+          inputs:
+            path: /srv/kube/base-config
+            dest: /srv/app/kube/config
+            users: |
+              - name: ci
+                behavior: replace
+                user:
+                  client-certificate: /srv/kube/ci.crt
+                  client-key: /srv/kube/ci.key
+            contexts: |
+              - name: ci
+                context:
+                  cluster: prod
+                  user: ci
+            currentContext: ci
+        - bash: kubectl --kubeconfig "$(kc.dest)" get nodes
+notes:
+  - The file is written as JSON, which kubectl reads as YAML. Comments and layout of the old file are lost when it changes.
+  - On Linux the file is made readable by its owner only; a file others can read counts as a change even when its content is the same.
+  - A file at path or dest that belongs to another user is refused and left as it is.
+  - Tokens, passwords, key data, auth-provider config and exec env values in users are masked in the log. An error never shows a value.
+  - Removing the current context with behavior remove also clears current-context, unless currentContext names a new one.
+  - Server and proxy URLs must be http, https or socks5 with no user name or password in them. A context must end up with a cluster and a user; a cluster with a server.

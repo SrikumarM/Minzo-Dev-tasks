@@ -1,0 +1,52 @@
+# SPDX-License-Identifier: Apache-2.0
+summary: >-
+  Manages one IPv4 lease or reservation on the DHCP Server of the agent's own machine, found by MAC address, IP
+  address or both. It can turn a lease into a reservation, turn a reservation back into a lease, create either
+  one, change a reservation's name and description, or remove both. The server's leases and reservations are
+  read first, and only what differs is changed.
+needs: >-
+  A Windows Server agent with the DHCP Server role and its PowerShell module, running as administrator for a
+  change.
+outputs:
+  changed: true when a lease or reservation was created, changed or removed (or, with checkOnly, would have been); false otherwise.
+  ipAddress: The IPv4 address of the lease or reservation kept or created; not set with the state absent.
+  mac: The client's MAC address, lower case with dashes such as 00-15-5d-01-02-03; not set with the state absent.
+  scopeId: The network address of the scope it is in, such as 192.168.1.0; not set with the state absent.
+examples:
+  - title: Keep a printer's address
+    description: Turn the printer's current lease into a reservation with a name.
+    yaml: |
+      steps:
+        - task: WinDhcpLease@1
+          name: printer
+          inputs:
+            mac: 00-15-5D-01-02-03
+            reservationName: printer-floor2
+        - script: echo reserved $(printer.ipAddress) in $(printer.scopeId)
+  - title: Create a reservation
+    description: Reserve an address for a client that has no lease yet.
+    yaml: |
+      steps:
+        - task: WinDhcpLease@1
+          inputs:
+            mac: 00:15:5d:01:02:04
+            ip: 10.0.0.50
+            scopeId: 10.0.0.0
+            description: Build agent 4
+  - title: Check removing a client's lease and reservation
+    description: Report whether removing everything held for an address would change anything.
+    yaml: |
+      steps:
+        - task: WinDhcpLease@1
+          name: rm
+          inputs:
+            ip: 10.0.0.51
+            state: absent
+            checkOnly: true
+        - script: echo would-change=$(rm.changed)
+notes:
+  - Give mac, ip or both; creating a new lease or reservation needs both and scopeId.
+  - The state absent removes the reservation and the lease, whatever the type.
+  - duration, dnsHostname and dnsRegtype apply to new leases only; reservationName to reservations only.
+  - The task acts on this machine's DHCP Server only; computerName accepts only this machine.
+  - When an address belongs to another client, the step fails; remove that one first with the state absent.

@@ -1,0 +1,49 @@
+# SPDX-License-Identifier: Apache-2.0
+summary: >-
+  One repository step for apt, dnf, yum and zypper machines. On apt it writes a deb822 .sources file in
+  /etc/apt/sources.list.d with the signing key in /etc/apt/keyrings; on dnf and yum a .repo file in
+  /etc/yum.repos.d; on zypper a .repo file in /etc/zypp/repos.d. Each file is rewritten only when it differs,
+  and the package cache is refreshed after a change when asked. Use LinuxDeb822Repository or
+  LinuxYumRepository for every option of one manager.
+needs: >-
+  apt-get, dnf, yum or zypper on PATH. Root for any change.
+outputs:
+  changed: true when a repository file or key file was written or removed (or, with checkOnly, would have been); false otherwise.
+examples:
+  - title: Add a repository on any distribution
+    description: Gives the same repository to apt and dnf machines, with its signing key.
+    yaml: |
+      steps:
+        - task: LinuxPackageRepo@1
+          name: repo
+          inputs:
+            name: example-tools
+            uri: https://repo.example.com/apt
+            keyUrl: https://repo.example.com/apt/gpg.asc
+            baseurl: https://repo.example.com/rpm/$basearch
+            gpgkey: https://repo.example.com/rpm/gpg.asc
+            updateCache: true
+        - script: echo "repository changed=$(repo.changed)"
+  - title: Flat apt repository
+    description: Adds an apt repository whose suite is an exact path.
+    yaml: |
+      steps:
+        - task: LinuxPackageRepo@1
+          inputs:
+            name: internal
+            uri: https://builds.example.test/debian
+            suite: ./
+            keyUrl: https://builds.example.test/debian/key.asc
+  - title: Remove a repository
+    description: Removes the repository file and its key.
+    yaml: |
+      steps:
+        - task: LinuxPackageRepo@1
+          inputs:
+            name: example-tools
+            state: absent
+notes:
+  - uri is required on apt machines and baseurl on dnf, yum and zypper machines, with state present. Give both to cover every machine.
+  - An empty suite takes the release code name from /etc/os-release.
+  - gpgkey also turns on gpgcheck. Without it the manager's own setting is kept.
+  - A second run with the same inputs reports changed=false.

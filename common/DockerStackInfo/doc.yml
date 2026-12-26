@@ -1,0 +1,38 @@
+# SPDX-License-Identifier: Apache-2.0
+summary: >-
+  Reads the stacks of a swarm with docker stack ls and changes nothing. Use it to see which stacks run on a
+  swarm, or how many services each has, before a deploy or a cleanup step.
+needs: >-
+  The docker CLI on PATH, and an agent user that may use the Docker daemon. The daemon must be a swarm
+  manager. A remote daemon must be a tcp:// address; ssh:// hosts are refused. Runs on Linux and Windows.
+outputs:
+  changed: Always false. The task only reads.
+  count: The number of stacks, as a number. 0 when the swarm has none.
+  resultFile: The path of a JSON file in the job's temp folder with the same list as json, readable by later steps of the same job. Always set when the step passes.
+  json: A JSON list with one object per stack as docker stack ls gives it, with Name, Namespace, Orchestrator and Services. Not set when the list is over 16 KiB; then read resultFile.
+examples:
+  - title: List the stacks of the local swarm
+    description: The common case, on an agent that runs on a swarm manager.
+    yaml: |
+      steps:
+        - task: DockerStackInfo@1
+          name: stacks
+        - script: echo "$(stacks.count) stacks"
+        - bash: cat "$(stacks.resultFile)"
+  - title: List the stacks of a remote manager over TLS
+    description: Check the manager's certificate and log in with a client certificate.
+    yaml: |
+      steps:
+        - task: DockerStackInfo@1
+          name: remote
+          inputs:
+            dockerHost: tcp://10.0.0.10:2376
+            validateCerts: true
+            caPath: /srv/certs/ca.pem
+            clientCert: /srv/certs/cert.pem
+            clientKey: $(dockerClientKey)
+        - bash: cat "$(remote.resultFile)"
+notes:
+  - checkOnly makes no difference, because the task changes nothing.
+  - The step fails when the daemon is not a swarm manager.
+  - A clientKey given as PEM text, for example from a secret variable, is masked in the log.

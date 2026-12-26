@@ -1,0 +1,49 @@
+# SPDX-License-Identifier: Apache-2.0
+summary: >-
+  Sets, extends or deletes lasting environment variables, for the whole machine or for the account the agent
+  runs as. A whole value can be set, entries can be added to or removed from a list variable such as Path
+  while keeping the others and their order, or several variables can be set at once. Each value is compared
+  with the stored one and written only when it differs; running programs are then told about the change.
+needs: >-
+  A Windows agent; the machine scope needs an agent running as administrator.
+outputs:
+  changed: true when at least one variable was set or deleted (or, with checkOnly, would have been); false otherwise.
+examples:
+  - title: Set JAVA_HOME for all users
+    description: Set one machine variable to a whole value.
+    yaml: |
+      steps:
+        - task: WinEnvironment@1
+          name: env
+          inputs:
+            name: JAVA_HOME
+            value: C:\Program Files\Java\jdk-21
+        - script: echo changed=$(env.changed)
+  - title: Add folders to Path
+    description: Add two folders at the end of the machine Path, without adding them twice.
+    yaml: |
+      steps:
+        - task: WinEnvironment@1
+          inputs:
+            name: Path
+            pathEntries: |
+              C:\tools\bin
+              %JAVA_HOME%\bin
+  - title: Set several user variables
+    description: Set two variables of the agent's account and delete a third.
+    yaml: |
+      steps:
+        - task: WinEnvironment@1
+          inputs:
+            scope: user
+            variables: |
+              APP_ENV=staging
+              APP_URL=https://staging.example.com
+              OLD_SETTING=
+notes:
+  - The change is stored for new processes; the running agent, and so the later steps of this job, keep the old environment until the agent restarts.
+  - Give name or variables, not both, and with name give value or pathEntries.
+  - Path entries are matched without case and without a trailing backslash; pathAction remove takes them out.
+  - The state absent deletes the whole variable, so value must be empty with it.
+  - A value holding %NAME% is stored as an expandable string.
+  - A second run with the same inputs reports changed=false.

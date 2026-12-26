@@ -1,0 +1,58 @@
+# SPDX-License-Identifier: Apache-2.0
+summary: >-
+  Builds one file from many small ones, such as a configuration made of numbered snippets. The fragments
+  directly in src are joined in byte order of their names, with an optional delimiter, and the result replaces
+  dest only when it differs. The same step also keeps the owner, group, mode, attributes and SELinux context
+  of dest, and can check the joined content with a command before it is put in place.
+needs: >-
+  Nothing beyond the agent. Root to set owner; chattr for attributes; SELinux enabled for the SELinux inputs.
+outputs:
+  changed: true when dest was written or its owner, group, mode, attributes or context changed (or, with checkOnly, would have); false otherwise.
+  dest: The absolute path of the assembled file.
+  checksum: The SHA-1 of the joined content, as 40 hex digits.
+  size: The size of the joined content in bytes, as a number.
+  backupFile: The path of the backup copy made in this step. Empty when backup is false or dest was not replaced.
+examples:
+  - title: Join configuration snippets
+    description: Joins the .conf fragments into one file and checks it before it replaces the old one.
+    yaml: |
+      steps:
+        - task: LinuxAssemble@1
+          name: conf
+          inputs:
+            src: /etc/app/conf.d
+            dest: /etc/app/app.conf
+            regexp: ^[0-9]+-.*\.conf$
+            ignoreHidden: true
+            validate: /usr/local/bin/app-config-check %s
+            backup: true
+        - script: echo "sha1 $(conf.checksum), $(conf.size) bytes, backup $(conf.backupFile)"
+  - title: Fragments from the repository
+    description: Takes the fragments from the checked-out repository and puts a comment line between them.
+    yaml: |
+      steps:
+        - checkout: self
+        - task: LinuxAssemble@1
+          inputs:
+            src: config/hosts.d
+            remoteSrc: false
+            dest: /srv/app/hosts.txt
+            delimiter: "# ----"
+            mode: "0644"
+            owner: app
+  - title: Preview the change
+    description: Logs the diff that assembling would make, and changes nothing.
+    yaml: |
+      steps:
+        - task: LinuxAssemble@1
+          inputs:
+            src: /etc/app/conf.d
+            dest: /etc/app/app.conf
+            diff: true
+            checkOnly: true
+notes:
+  - Only the files directly in src are joined, sorted by name in byte order, so 10-a comes before 9-b.
+  - The validate command runs without a shell, with %s standing for a temporary copy. It is not run with checkOnly.
+  - A failed validate leaves dest as it was.
+  - unsafeWrites allows writing in place where a rename fails, such as a file bind-mounted into a container.
+  - A second run over unchanged fragments reports changed=false.

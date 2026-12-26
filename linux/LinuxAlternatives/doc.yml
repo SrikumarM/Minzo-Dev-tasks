@@ -1,0 +1,51 @@
+# SPDX-License-Identifier: Apache-2.0
+summary: >-
+  Use it to choose which installed program a generic name such as /usr/bin/java or /usr/bin/editor runs.
+  The task reads the group with the alternatives tool, adds the alternative when it is missing, and switches
+  the group to it only when it points somewhere else. Automatic mode hands the choice back to the highest
+  priority, and absent takes one alternative out of the group.
+needs: >-
+  update-alternatives (Debian, Ubuntu, SUSE) or alternatives (RHEL, Fedora) on PATH. Root for any change; a
+  run that would change something without root fails before it reports a change.
+outputs:
+  changed: true when the step added, selected or removed an alternative or set the group back to automatic (or, with checkOnly, would have); false otherwise.
+examples:
+  - title: Make Java 21 the default java
+    description: Adds the alternative when it is missing and selects it.
+    yaml: |
+      steps:
+        - task: LinuxAlternatives@1
+          name: java
+          inputs:
+            name: java
+            path: /usr/lib/jvm/java-21-openjdk-amd64/bin/java
+            link: /usr/bin/java
+            priority: 2100
+        - script: echo "java switched=$(java.changed)"
+  - title: Hand the choice back to priority
+    description: Puts an existing group back in automatic mode, so the highest priority wins.
+    yaml: |
+      steps:
+        - task: LinuxAlternatives@1
+          inputs:
+            name: editor
+            state: auto
+  - title: Check whether an old alternative is still there
+    description: Reports whether removing the alternative would change anything, and changes nothing.
+    yaml: |
+      steps:
+        - task: LinuxAlternatives@1
+          name: oldjava
+          inputs:
+            name: java
+            path: /usr/lib/jvm/java-11-openjdk-amd64/bin/java
+            state: absent
+            checkOnly: true
+        - script: echo "would remove=$(oldjava.changed)"
+notes:
+  - path is required for selected, present and absent, and must be left empty for auto.
+  - For selected and present the program at path must exist on the machine.
+  - link is needed only when the group is new. An existing group keeps its own link, with a warning when they differ.
+  - priority is used only when the task adds the alternative. An alternative that exists keeps its priority, with a warning.
+  - link and priority are refused with state auto or absent.
+  - A second run with the same inputs reports changed=false.

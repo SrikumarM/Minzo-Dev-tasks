@@ -1,0 +1,55 @@
+# SPDX-License-Identifier: Apache-2.0
+summary: >-
+  Collects what later steps often need to know about the machine, such as the distribution and its version,
+  kernel, CPU and memory, mounts, network addresses, virtualization, the running user and local fact files,
+  and writes it all as one JSON object. The most used values also go to their own output variables. Slow parts
+  that pass the timeout are left out with a warning, so the step still finishes. It never changes anything.
+needs: >-
+  Nothing beyond the agent. A file the agent user cannot read gives an empty fact.
+outputs:
+  changed: Always false; the task only reads.
+  distribution: The distribution name, such as Ubuntu or Fedora. Empty when it cannot be found.
+  distributionVersion: The distribution's version, such as 24.04 or 41.
+  kernel: The running kernel release, such as 6.8.0-49-generic.
+  architecture: The machine architecture, such as x86_64.
+  hostname: The short host name.
+  fqdn: The fully qualified host name. Empty when the name lookup fails or passes the timeout.
+  defaultIpv4: The IPv4 address of the default route's interface. Empty when there is no IPv4 default route.
+  resultFile: The path of a JSON file in the job's temporary folder with every gathered fact. Kept only until the next job starts.
+  json: The same JSON object as resultFile. Left unset when over 16 KiB, which a full gather often is; use filter or resultFile then.
+examples:
+  - title: Branch on the distribution
+    description: Gathers the small set of facts and prints the distribution in a later step.
+    yaml: |
+      steps:
+        - task: LinuxFacts@1
+          name: facts
+          inputs:
+            gatherSubset: min
+        - script: echo "running on $(facts.distribution) $(facts.distributionVersion), kernel $(facts.kernel)"
+  - title: Network facts only, filtered
+    description: Gathers network facts and keeps only the address lists in the JSON result.
+    yaml: |
+      steps:
+        - task: LinuxFacts@1
+          name: net
+          inputs:
+            gatherSubset: network
+            filter: all_ipv4_addresses,default_ipv4
+        - script: echo '$(net.json)'
+  - title: Everything but hardware, with local facts
+    description: Leaves out the slow hardware collector and reads local fact files from a custom folder.
+    yaml: |
+      steps:
+        - task: LinuxFacts@1
+          name: facts
+          inputs:
+            gatherSubset: all,!hardware
+            factPath: /srv/app/facts.d
+            gatherTimeout: 5
+        - bash: jq '.local' "$(facts.resultFile)"
+notes:
+  - Only exclusions start from all. The min group is always gathered unless !min is given.
+  - filter keeps only matching top-level facts in json and resultFile. The small outputs are set either way.
+  - An executable .fact file in factPath runs as the agent's user, with no arguments.
+  - json is often over 16 KiB for a full gather. Read resultFile in a later step of the same job instead.

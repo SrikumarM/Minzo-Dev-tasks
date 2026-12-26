@@ -1,0 +1,52 @@
+# SPDX-License-Identifier: Apache-2.0
+summary: >-
+  Adds or removes Windows capabilities (features on demand) with DISM. Each name, or wildcard pattern, is
+  matched against the capabilities this machine knows; only the ones not yet in the wanted state are added
+  or removed. Files can come from local sources, such as a mounted Features on Demand image, instead of
+  Windows Update.
+needs: >-
+  A Windows agent running as administrator, also for checkOnly, as DISM reads the state only with it.
+  Adding needs Windows Update, the update server or the given sources to reach the files.
+outputs:
+  changed: true when at least one capability was added or removed (or, with checkOnly, would have been); false otherwise.
+  capabilities: A comma list of the full names of the capabilities that were added or removed (or would be), empty when none; cut after the names that fit 8 KiB.
+  rebootRequired: true when a capability waits for a restart, from before or from this run; false otherwise.
+examples:
+  - title: Add the OpenSSH server
+    description: Add the OpenSSH server capability and show whether a restart is needed.
+    yaml: |
+      steps:
+        - task: WinCapability@1
+          name: ssh
+          inputs:
+            name: OpenSSH.Server
+        - script: echo reboot=$(ssh.rebootRequired) added=$(ssh.capabilities)
+  - title: Add tools from an offline image
+    description: Add every RSAT capability from a mounted image, without Windows Update.
+    yaml: |
+      steps:
+        - task: WinCapability@1
+          inputs:
+            name: Rsat.*
+            source: D:\LanguagesAndOptionalFeatures
+            disableWindowsUpdate: true
+            logLevel: "1"
+            logPath: C:\Logs\capability.log
+  - title: Check what removing would do
+    description: Report whether removing two capabilities would change anything, without removing them.
+    yaml: |
+      steps:
+        - task: WinCapability@1
+          name: rm
+          inputs:
+            name: |
+              Browser.InternetExplorer
+              MathRecognizer
+            state: absent
+            checkOnly: true
+        - script: echo would-remove=$(rm.capabilities)
+notes:
+  - A name without a wildcard must match exactly one capability; a pattern that would match every capability is refused.
+  - A capability waiting for a restart counts as done, and one a later version superseded is left alone.
+  - The task never restarts the machine; it warns when a restart is needed.
+  - A second run with the same inputs reports changed=false.

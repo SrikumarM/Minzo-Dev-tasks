@@ -1,0 +1,49 @@
+# SPDX-License-Identifier: Apache-2.0
+summary: >-
+  Keeps a file system's /etc/fstab line and its mounted state in step. The task compares the fstab line with
+  the inputs and the live mount table with the wanted state, then writes the line, mounts, unmounts or removes
+  only what differs; other lines and comments in fstab are kept. Mounted also makes the mount point folder when
+  it is missing.
+needs: >-
+  mount and umount from util-linux or busybox on PATH. Root to mount, unmount, make the mount point or write
+  /etc/fstab. NFS and other network file systems need their client package.
+outputs:
+  changed: true when the fstab line was written or removed, or the file system was mounted, unmounted or remounted (or, with checkOnly, would have been); false otherwise.
+examples:
+  - title: Mount a data disk at boot and now
+    description: Adds the fstab line by UUID and mounts the disk.
+    yaml: |
+      steps:
+        - task: LinuxMount@1
+          name: data
+          inputs:
+            path: /srv/data
+            src: UUID=3f1c2a4e-8b7d-4c3e-9a51-2d6f0e7b9c10
+            fstype: xfs
+            opts: defaults,noatime
+            passno: 2
+        - script: echo "mount changed=$(data.changed)"
+  - title: NFS share in fstab only
+    description: Keeps the fstab line without mounting the share now.
+    yaml: |
+      steps:
+        - task: LinuxMount@1
+          inputs:
+            path: /mnt/shared
+            src: nfs.example.test:/export/shared
+            fstype: nfs
+            opts: ro,_netdev
+            state: present
+  - title: Remove a mount
+    description: Unmounts the file system and removes its fstab line.
+    yaml: |
+      steps:
+        - task: LinuxMount@1
+          inputs:
+            path: /mnt/old
+            state: absent
+notes:
+  - src and fstype are required for mounted and present.
+  - path must be absolute and not / itself.
+  - remounted always remounts and counts as a change. It fails when the path is not mounted.
+  - Apart from remounted, a second run with the same inputs reports changed=false.

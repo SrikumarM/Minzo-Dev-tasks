@@ -1,0 +1,64 @@
+# SPDX-License-Identifier: Apache-2.0
+summary: >-
+  Pulls one image by name, tag or digest onto the daemon. With pull always it asks the registry on every run and
+  reports a change only when the local image ID changes, so a run on an up-to-date image reports changed false.
+  With not_present it pulls only when the daemon has no image of that name, or none for the platform given. With
+  a registry connection it signs in first, in a private docker config folder that is removed after the step, so
+  the agent user's own docker sign-ins are never written.
+needs: >-
+  The docker CLI on PATH, and an agent user that may use the Docker daemon, or a daemon reachable through
+  dockerHost. The daemon must reach the registry. Runs on Linux and Windows.
+outputs:
+  changed: true when the pull brought a new or different image; false when the image was up to date or present. With checkOnly, true whenever a pull would run, as the registry is not asked.
+  imageId: The local ID of the image after the step, as sha256 and 64 hex digits. With checkOnly, the ID of the image already there, or empty.
+  json: >-
+    The JSON {"image": {...}} with the docker image inspect data of the image. Every env value, the command's
+    arguments, the health-check test after its first word and labels that look like a credential are shown as
+    (hidden). image is null when the daemon has no such image (checkOnly before the first pull). Not set when it
+    is over 16 KiB after escaping; resultFile has it then.
+  resultFile: The path of a JSON file in the agent's temp folder with the same data as json, always written. The folder is emptied when the next job starts.
+examples:
+  - title: Pull a release from a private registry
+    description: The common case, sign in through a registry connection and pull a fixed tag.
+    yaml: |
+      steps:
+        - task: DockerImagePull@1
+          name: pull
+          inputs:
+            name: registry.example.test/team/web
+            tag: 1.4.0
+            registry: my-registry
+        - script: echo "web is $(pull.imageId)"
+  - title: Pull only when the image is missing
+    description: Skip the registry when the daemon already has the image for the platform given.
+    yaml: |
+      steps:
+        - task: DockerImagePull@1
+          name: base
+          inputs:
+            name: alpine:3.22
+            platform: linux/arm64
+            pull: not_present
+  - title: Pull on a remote daemon over TLS
+    description: Sign in and pull on a daemon that checks client certificates, and log the image ID before and after.
+    yaml: |
+      steps:
+        - task: DockerImagePull@1
+          name: worker
+          inputs:
+            name: registry.example.test/team/worker:2.0.1
+            registry: my-registry
+            dockerHost: tcp://10.0.0.20:2376
+            validateCerts: true
+            caPath: /srv/app/certs/ca.pem
+            clientCert: /srv/app/certs/cert.pem
+            clientKey: $(dockerClientKey)
+            diff: true
+        - bash: test -n "$(worker.imageId)"
+notes:
+  - The image must be on the registry connection's host (Docker Hub for a name without a host), else the step fails before any pull. The connection needs a username and a password or token, which is masked in the log.
+  - With registry, a tcp:// daemon that is not on this machine must use TLS (tls, validateCerts, the TLS files or DOCKER_TLS_VERIFY), as the password goes to the daemon. A daemon without TLS is refused.
+  - With registry and no dockerHost, the host of the agent user's current docker context is used. An ssh:// or tcp:// context host is refused in a real run; set dockerHost and the TLS inputs instead.
+  - checkOnly does not sign in or ask the registry, so with pull always it always reports changed true.
+  - A full image ID as the name is refused, as a pull needs a name. A tag or digest in the name wins over the tag input.
+  - timeout is 0 (no limit) by default, as pulling a big image can take long.

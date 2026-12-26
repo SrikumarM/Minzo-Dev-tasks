@@ -1,0 +1,55 @@
+# SPDX-License-Identifier: Apache-2.0
+summary: >-
+  Gathers facts about the agent's machine, such as the Windows version and edition, host and domain names,
+  memory, processors, network interfaces and addresses, BIOS, virtualization, environment variables, uptime,
+  the PowerShell version and local fact files, into one JSON result. A few common facts are also set as
+  output variables. Groups of collectors can be picked or left out, and the result filtered by name. It
+  changes nothing.
+needs: >-
+  Nothing beyond the agent. Local fact files are read from factPath, never run.
+outputs:
+  changed: Always false; this task changes nothing.
+  distribution: The Windows product name, such as Windows Server 2022 Datacenter or Windows 11 Pro.
+  distributionVersion: The Windows version as major.minor.build.revision, such as 10.0.20348.2340.
+  kernel: The kernel version, in the same major.minor.build.revision form.
+  architecture: The processor architecture, such as x86_64 or arm64.
+  hostname: The machine's host name.
+  fqdn: The machine's full DNS name, or the host name when it has no DNS domain.
+  defaultIpv4: The IPv4 address of the default route's interface; empty when the network facts are not gathered or there is none.
+  resultFile: The path of a JSON file with every fact gathered, readable by later steps of the same job only.
+  json: Every fact gathered (after the filter) as one JSON object; not set when it is over 16 KiB, then read resultFile.
+examples:
+  - title: Gather the common facts
+    description: Gather every fact and use the Windows version in a later step.
+    yaml: |
+      steps:
+        - task: WinFacts@1
+          name: facts
+        - script: echo $(facts.hostname) runs $(facts.distribution) $(facts.distributionVersion)
+  - title: Leave out the hardware facts
+    description: Gather all but the hardware facts, and keep only the address facts in the result.
+    yaml: |
+      steps:
+        - task: WinFacts@1
+          name: net
+          inputs:
+            gatherSubset: all,!hardware
+            filter: all_ipv4_addresses,default_ipv4,interfaces
+            gatherTimeout: 30
+        - script: echo address=$(net.defaultIpv4)
+  - title: Read local fact files
+    description: Gather the minimum facts plus local fact files from a folder and print the result file.
+    yaml: |
+      steps:
+        - task: WinFacts@1
+          name: local
+          inputs:
+            gatherSubset: min,local
+            factPath: C:\apps\facts.d
+        - script: type "$(local.resultFile)"
+notes:
+  - The min group is always gathered unless !min is given; only exclusions start from all.
+  - A collector that takes longer than gatherTimeout seconds is left out with a warning.
+  - filter keeps only matching top-level fact names in the result; the small outputs are set either way.
+  - Each local fact file (*.json, *.fact or *.ini) holds JSON or INI and is at most 4 MiB; a missing folder gives no local facts.
+  - The env facts hold the agent's environment, so the result can show values of variables set for the job.

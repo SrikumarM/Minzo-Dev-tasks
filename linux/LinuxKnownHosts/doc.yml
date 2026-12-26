@@ -1,0 +1,45 @@
+# SPDX-License-Identifier: Apache-2.0
+summary: >-
+  Lets ssh, git and other SSH clients on the agent's machine trust a server without a prompt, by keeping its
+  host key in a known_hosts file. A new key replaces another key of the same type for that host, and state
+  absent removes every key of the host. Hashed entries are found too. The task never fetches keys from the
+  network; give a key from a source you trust.
+needs: >-
+  Nothing beyond the agent. Root, or an agent running as the file's owner, to change the file.
+outputs:
+  changed: true when the file was created or changed (or, with checkOnly, would have been); false otherwise.
+examples:
+  - title: Trust a git server
+    description: Adds the server's key to the deploy user's known_hosts.
+    yaml: |
+      steps:
+        - task: LinuxKnownHosts@1
+          name: kh
+          inputs:
+            name: git.example.com
+            key: ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIExampleHostKeyText
+            user: deploy
+        - script: echo "known_hosts changed=$(kh.changed)"
+  - title: Machine-wide entry on another port, hashed
+    description: Writes a hashed entry for a server on port 2222 to the system file.
+    yaml: |
+      steps:
+        - task: LinuxKnownHosts@1
+          inputs:
+            name: "[backup.example.test]:2222"
+            key: ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIExampleBackupKey
+            path: /etc/ssh/ssh_known_hosts
+            hashHost: true
+  - title: Forget a rebuilt server
+    description: Removes every key of the host from root's known_hosts.
+    yaml: |
+      steps:
+        - task: LinuxKnownHosts@1
+          inputs:
+            name: 10.0.0.20
+            state: absent
+notes:
+  - key is required with state present. It may be a full known_hosts line or just the key type and text.
+  - user and path cannot both be set. With neither, root's ~/.ssh/known_hosts is changed.
+  - Write a host on another port as [host]:port. An address with a zone, such as fe80::1%eth0, is refused.
+  - A second run with the same inputs reports changed=false.

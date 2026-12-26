@@ -1,0 +1,58 @@
+# SPDX-License-Identifier: Apache-2.0
+summary: >-
+  Manages a classic event log and its event sources. Present creates the log or adds sources and sets the
+  message files, maximum size and what happens when the log is full; absent removes the log or only some of
+  its sources; clear empties it. The current log and sources are read first and only what differs is changed.
+  Built-in logs such as Application can get sources and limits but are never cleared or removed.
+needs: >-
+  A Windows agent running as administrator for a change; reading most logs needs no administrator rights.
+outputs:
+  changed: true when the log or a source was created, changed, cleared or removed (or, with checkOnly, would have been); false otherwise.
+  exists: true when the log exists after the run (as a real run would leave it); false otherwise.
+  entries: The number of entries in the log after the run.
+  maximumSizeKb: The log's maximum size in KB after the run.
+  overflowAction: What the log does when full, OverwriteAsNeeded, OverwriteOlder or DoNotOverwrite; empty when the log does not exist.
+  retentionDays: The days entries are kept with OverwriteOlder; 0 otherwise.
+  sources: A comma list of the log's sources after the run; cut after the names that fit 8 KiB.
+  sourcesChanged: A comma list of the sources that were added, changed or removed (or would be); empty when none.
+examples:
+  - title: Create a log for an application
+    description: Create a log with two sources and a 16 MB limit that overwrites old entries.
+    yaml: |
+      steps:
+        - task: WinEventlog@1
+          name: log
+          inputs:
+            name: ExampleApp
+            sources: |
+              ExampleApp.Web
+              ExampleApp.Worker
+            maximumSize: 16MB
+            overflowAction: OverwriteAsNeeded
+        - script: echo exists=$(log.exists) sources=$(log.sources)
+  - title: Add a source to the Application log
+    description: Register a source with its own message file in a built-in log.
+    yaml: |
+      steps:
+        - task: WinEventlog@1
+          name: src
+          inputs:
+            name: Application
+            sources: ExampleApp.Setup
+            messageFile: C:\Program Files\ExampleApp\messages.dll
+        - script: echo added=$(src.sourcesChanged)
+  - title: Clear a log
+    description: Remove every entry of an application's own log.
+    yaml: |
+      steps:
+        - task: WinEventlog@1
+          inputs:
+            name: ExampleApp
+            state: clear
+notes:
+  - Creating a log needs at least one source; the log also gets a source of its own name.
+  - A source name is unique on the machine, so a source that belongs to another log fails the step.
+  - With the state absent and sources listed, only those sources are removed; a removed log leaves its .evtx file in place.
+  - maximumSize must be a multiple of 64KB from 64KB to 4194240KB; retentionDays needs overflowAction OverwriteOlder.
+  - The names Parameters and State are refused, as they hold the Event Log service's own settings.
+  - A second run with the same inputs reports changed=false, except for clear on a log that got new entries.

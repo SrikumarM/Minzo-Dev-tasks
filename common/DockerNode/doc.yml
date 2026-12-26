@@ -1,0 +1,51 @@
+# SPDX-License-Identifier: Apache-2.0
+summary: >-
+  Changes one swarm node's labels, availability or role with docker node update, from a manager. It reads the
+  node first and sends only what differs, in one update, so a second run reports no change. The node is named
+  by its full ID or its exact hostname, never by the start of an ID.
+needs: >-
+  The docker CLI on PATH, and the daemon it talks to must be a swarm manager. Runs on Linux and Windows.
+outputs:
+  changed: true when the node was updated (or, with checkOnly, would be); false otherwise.
+  node: The node as docker node inspect gives it after the change, as compact JSON, with labels that look like credentials shown as (hidden) and URLs without their user and query. With checkOnly, the node as it is now. Empty when a manager demoted itself and can no longer read the swarm.
+examples:
+  - title: Label a node and keep its other labels
+    description: The common case. Sets the labels that are missing or have another value.
+    yaml: |
+      steps:
+        - task: DockerNode@1
+          name: label
+          inputs:
+            hostname: worker-1
+            labels: |
+              zone=a
+              disk=ssd
+        - script: echo '$(label.node)'
+  - title: Drain a node before maintenance
+    description: Moves the node's tasks to other nodes and gives it no new ones.
+    yaml: |
+      steps:
+        - task: DockerNode@1
+          name: drain
+          inputs:
+            hostname: worker-2
+            availability: drain
+  - title: Check a promotion and a label reset
+    description: Role manager needs the node's full ID. replace removes every label not given.
+    yaml: |
+      steps:
+        - task: DockerNode@1
+          name: promote
+          inputs:
+            hostname: 4x1c7d2kq9m8a3b6n5p0r2s7t
+            role: manager
+            labelsState: replace
+            labels: tier=core
+            checkOnly: true
+        - script: echo "would change $(promote.changed)"
+notes:
+  - Nodes report their own hostnames, so any node can claim one. A hostname must match exactly one node, and role manager needs the full ID.
+  - merge keeps the node's other labels and removes only labelsToRemove. replace removes every label not in labels, and replace with empty labels removes all of them. A key in both labels and labelsToRemove is kept.
+  - Empty availability or role is not compared and stays as it is.
+  - A manager that demotes the node it runs on makes the change, logs a warning and sets node empty. Later runs need another manager.
+  - With tls but not validateCerts the daemon's certificate is not checked, and the step logs a warning.

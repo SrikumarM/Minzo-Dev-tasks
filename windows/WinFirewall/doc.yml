@@ -1,0 +1,47 @@
+# SPDX-License-Identifier: Apache-2.0
+summary: >-
+  Turns the Windows firewall on or off for the Domain, Private and Public profiles, and sets what happens to
+  inbound and outbound traffic that no rule matches. Each profile's settings are read first and only the ones
+  that differ are written. It changes the machine's local firewall settings, which a group policy can still
+  override.
+needs: >-
+  A Windows agent running as administrator for a change.
+outputs:
+  changed: true when a setting of at least one profile changed (or, with checkOnly, would have); false otherwise.
+examples:
+  - title: Turn the firewall on and block inbound traffic
+    description: Turn the firewall on in every profile, blocking unmatched inbound and allowing outbound traffic.
+    yaml: |
+      steps:
+        - task: WinFirewall@1
+          name: fw
+          inputs:
+            state: enabled
+            inboundAction: block
+            outboundAction: allow
+        - script: echo changed=$(fw.changed)
+  - title: Block outbound traffic on public networks
+    description: Change only the Public profile's default outbound action.
+    yaml: |
+      steps:
+        - task: WinFirewall@1
+          inputs:
+            profiles: Public
+            outboundAction: block
+  - title: Check that the firewall is on
+    description: Report whether the Domain and Private profiles would need turning on.
+    yaml: |
+      steps:
+        - task: WinFirewall@1
+          name: check
+          inputs:
+            profiles: Domain,Private
+            state: enabled
+            checkOnly: true
+        - script: echo would-change=$(check.changed)
+notes:
+  - Give at least one of state, inboundAction and outboundAction; the step fails when there is nothing to manage.
+  - Empty profiles means all three; an empty setting is kept as it is.
+  - Turning the firewall off logs a warning for each profile.
+  - A group policy can override these local settings.
+  - A second run with the same inputs reports changed=false.

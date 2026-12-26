@@ -1,0 +1,42 @@
+# SPDX-License-Identifier: Apache-2.0
+summary: >-
+  Gives the machine a new host name that lasts across reboots. With systemd running it uses hostnamectl;
+  otherwise it sets the kernel's name and writes the file the distribution reads at boot. updateHosts also
+  keeps a 127.0.1.1 line in /etc/hosts, so the machine resolves its own name. Each part is changed only when it
+  differs.
+needs: >-
+  hostnamectl with systemd running, or the hostname tool. Root for any change.
+outputs:
+  changed: true when the kernel's name, a host name file or /etc/hosts was changed (or, with checkOnly, would have been); false otherwise.
+examples:
+  - title: Name a web server
+    description: Sets the name and lets the machine resolve it through /etc/hosts.
+    yaml: |
+      steps:
+        - task: LinuxHostname@1
+          name: host
+          inputs:
+            name: web01.example.com
+            updateHosts: true
+        - script: echo "host name changed=$(host.changed)"
+  - title: Older Red Hat machine
+    description: Writes /etc/sysconfig/network on a machine without systemd.
+    yaml: |
+      steps:
+        - task: LinuxHostname@1
+          inputs:
+            name: db02
+            use: redhat
+  - title: Check the name
+    description: Reports whether the machine already has the wanted name, and changes nothing.
+    yaml: |
+      steps:
+        - task: LinuxHostname@1
+          inputs:
+            name: build07
+            checkOnly: true
+notes:
+  - The name is letters, digits and hyphens in labels split by dots, at most 64 characters, with no underscore.
+  - use generic sets only the kernel's name, which a reboot loses.
+  - updateHosts replaces the old name on the 127.0.1.1 line, or adds the line.
+  - A second run with the same inputs reports changed=false.

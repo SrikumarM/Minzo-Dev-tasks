@@ -1,0 +1,60 @@
+# SPDX-License-Identifier: Apache-2.0
+summary: >-
+  Installs or removes one software package: an MSI, an MSP patch, an EXE installer with an Uninstall key, or an
+  MSIX or APPX app package. The task first decides whether the package is installed, by productId and by the
+  createsPath, createsVersion and createsService checks you give (all must hold), and runs the installer or
+  uninstaller only when the state differs. An https path is downloaded into the agent's temp folder only when an
+  install is needed. After an install the checks run again, so a wrong productId fails the step instead of
+  installing again on every run.
+needs: >-
+  A Windows agent running as administrator for MSI, MSP and EXE changes (checkOnly works without it). MSIX
+  packages are added and removed for the agent's own user and need no administrator rights.
+outputs:
+  changed: true when the package was installed or removed (or, with checkOnly, would have been); false when it was already in the wanted state.
+  restartNeeded: true when the installer exited with 3010, asking for a restart; false otherwise. Not set when the step fails.
+  rebootRequired: The same value as restartNeeded.
+  rc: The exit code of the last installer or uninstaller run, such as 0 or 3010. Empty when nothing ran.
+examples:
+  - title: Install an MSI by product code
+    description: Install a local MSI with a property, only when its product code is not installed.
+    yaml: |
+      steps:
+        - task: WinPackage@1
+          name: agent
+          inputs:
+            path: C:\installers\monitor-agent.msi
+            productId: '{12345678-1234-1234-1234-123456789012}'
+            arguments: INSTALLDIR="C:\apps\monitor"
+            logPath: C:\logs\monitor-agent-install.log
+        - script: echo "changed=$(agent.changed) rc=$(agent.rc) restartNeeded=$(agent.restartNeeded)"
+  - title: Install an EXE from an https URL
+    description: Download a silent EXE installer with a token header, and tell it is installed by a file and its version.
+    yaml: |
+      steps:
+        - task: WinPackage@1
+          name: tool
+          inputs:
+            path: https://downloads.example.com/tool/tool-setup-2.4.0.exe
+            arguments: /S
+            createsPath: C:\Program Files\Tool\tool.exe
+            createsVersion: 2.4.0.0
+            headers: |
+              Authorization: Bearer $(downloadToken)
+            waitForChildren: true
+  - title: Remove an EXE package
+    description: Run the quiet uninstall command of a package found by its Uninstall key name.
+    yaml: |
+      steps:
+        - task: WinPackage@1
+          name: remove
+          inputs:
+            productId: OldTool
+            provider: registry
+            state: absent
+notes:
+  - productId is needed unless createsPath or createsService tells whether the package is installed.
+  - MSI and MSP installs always run with /qn /norestart. The task never restarts the machine.
+  - An EXE package is removed with its QuietUninstallString; one without it fails, so remove it with a script step.
+  - Exit codes other than expectedReturnCodes (0,3010 by default) fail the step.
+  - checkOnly downloads nothing. Passwords and the proxy password are masked in the log; pass them as secret variables.
+  - A second run with the same inputs reports changed=false.

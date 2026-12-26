@@ -1,0 +1,35 @@
+# SPDX-License-Identifier: Apache-2.0
+summary: >-
+  Makes a new, empty file or folder whose name is the prefix, a random number and the suffix, in a folder you
+  name or in the agent account's TEMP folder, and gives its path as an output. Later steps can write into it
+  without clashing with other jobs or earlier runs. The task never deletes what it made.
+needs: >-
+  Nothing beyond the agent. The folder must exist and the agent's account must be able to write in it.
+outputs:
+  changed: true on every real run, as a new file or folder is made; also true with checkOnly.
+  path: The full path of the new file or folder, such as C:\build\tmp\mz.123456789.txt. Empty with checkOnly.
+examples:
+  - title: Make a temporary file
+    description: Create an empty .json file in TEMP and write to it in a later step.
+    yaml: |
+      steps:
+        - task: WinTempfile@1
+          name: tmp
+          inputs:
+            prefix: settings.
+            suffix: .json
+        - script: echo {} > "$(tmp.path)"
+  - title: Make a work folder in a build folder
+    description: Create an empty folder under a chosen folder and remove it at the end.
+    yaml: |
+      steps:
+        - task: WinTempfile@1
+          name: work
+          inputs:
+            state: directory
+            path: C:\build\tmp
+        - script: rmdir /s /q "$(work.path)"
+notes:
+  - Every run makes a new name, so the task reports changed=true each time; delete the file or folder when done.
+  - prefix cannot hold \ or / or a character Windows refuses in a name; suffix cannot end in a dot or a space.
+  - checkOnly checks the inputs and the folder and creates nothing; path is then empty.

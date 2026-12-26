@@ -1,0 +1,43 @@
+# SPDX-License-Identifier: Apache-2.0
+summary: >-
+  Lists every installed package of the machine with its version and architecture, read from the package
+  manager's database. The result maps each package name to a list of its installed copies, as a package can
+  be installed in several versions or for several architectures. Use it to check a version before an upgrade or
+  to record what a machine runs. It never changes anything.
+needs: >-
+  One of apt (dpkg), rpm, apk, pacman, portage or FreeBSD pkg on the machine.
+outputs:
+  changed: Always false; the task only reads.
+  count: How many package names the result holds, as a number.
+  resultFile: The path of a JSON file in the job's temporary folder with the result, each package name to a list of objects with name, version, release, epoch, arch and source. Kept only until the next job starts.
+  json: The same JSON object as resultFile. Left unset when over 16 KiB, which a full machine nearly always is; read resultFile then.
+examples:
+  - title: Check an installed version
+    description: Reads the packages and prints the installed OpenSSL version from the result file.
+    yaml: |
+      steps:
+        - task: LinuxPackageFacts@1
+          name: pkgs
+        - bash: |
+            echo "$(pkgs.count) packages installed"
+            jq -r '.openssl[0].version' "$(pkgs.resultFile)"
+  - title: Read rpm only
+    description: Reads the rpm database, also on a machine that has other managers.
+    yaml: |
+      steps:
+        - task: LinuxPackageFacts@1
+          inputs:
+            manager: rpm
+  - title: Merge every manager
+    description: Reads each manager on the machine and merges their packages.
+    yaml: |
+      steps:
+        - task: LinuxPackageFacts@1
+          inputs:
+            manager: apt,apk
+            strategy: all
+notes:
+  - auto tries apt, rpm, apk, pacman and portage. A manager not on the machine is skipped with a warning.
+  - The step fails when none of the listed managers is found.
+  - json is nearly always over 16 KiB. Read resultFile in a later step of the same job instead.
+  - checkOnly does the same as a normal run, as the task only reads.

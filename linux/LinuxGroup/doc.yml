@@ -1,0 +1,44 @@
+# SPDX-License-Identifier: Apache-2.0
+summary: >-
+  Makes a local group exist with the wanted id, or removes it. The group is looked up first; a missing group is
+  created, an existing one gets a new id only when gid is set and differs, and nothing else about it is touched.
+  The shadow tools do the work, or the libuser tools with local for machines whose groups also come from a
+  directory service.
+needs: >-
+  groupadd, groupmod and groupdel (the passwd package on Debian, shadow on Alpine), or with local the libuser
+  tools lgroupadd, lgroupmod and lgroupdel. Root for any change.
+outputs:
+  changed: true when the group was created, given a new id or removed (or, with checkOnly, would have been); false otherwise.
+examples:
+  - title: App group with a fixed id
+    description: Creates the group with the same id on every machine, or moves it to that id.
+    yaml: |
+      steps:
+        - task: LinuxGroup@1
+          name: grp
+          inputs:
+            name: app
+            gid: 2001
+        - script: echo "group changed=$(grp.changed)"
+  - title: System group
+    description: Creates a group with an id from the system range when it is missing.
+    yaml: |
+      steps:
+        - task: LinuxGroup@1
+          inputs:
+            name: metrics
+            system: true
+  - title: Remove a group
+    description: Removes the group even when it is a user's primary group.
+    yaml: |
+      steps:
+        - task: LinuxGroup@1
+          inputs:
+            name: oldapp
+            state: absent
+            force: true
+notes:
+  - nonUnique needs gid. local cannot go with nonUnique, force, gidMin or gidMax.
+  - system, gidMin and gidMax are used only when the group is created.
+  - Without gid an existing group keeps its id.
+  - A second run with the same inputs reports changed=false.

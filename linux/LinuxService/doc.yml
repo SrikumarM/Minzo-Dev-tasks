@@ -1,0 +1,51 @@
+# SPDX-License-Identifier: Apache-2.0
+summary: >-
+  Brings one systemd unit to the wanted run state and boot setting. The step reads the unit's active state and
+  unit file state with systemctl show, then runs only the systemctl commands that close the gap. With pattern,
+  it decides whether the program runs from the command lines under /proc instead of the unit's state.
+needs: >-
+  A machine that runs systemd, with systemctl on PATH. Starting, stopping, enabling and disabling need root, or
+  a polkit rule that lets the agent's user manage the unit; reading the state and checkOnly work without it.
+outputs:
+  changed: true when the step enabled, disabled, started, stopped, restarted or reloaded the unit (or, with checkOnly, would have); false otherwise.
+examples:
+  - title: Start a service and start it at boot
+    description: The common case after installing a package that ships a unit.
+    yaml: |
+      steps:
+        - task: LinuxService@1
+          name: web
+          inputs:
+            name: nginx
+            state: started
+            enabled: true
+        - script: echo "changed=$(web.changed)"
+  - title: Reload unit files, then restart with a pause
+    description: After writing a new unit file, reload systemd and restart the unit with a gap between stop and start.
+    yaml: |
+      steps:
+        - task: LinuxService@1
+          inputs:
+            name: app-worker.service
+            state: restarted
+            daemonReload: true
+            sleep: 5
+  - title: Check that a service is stopped and off at boot
+    description: A dry run that reports whether the unit would be stopped or disabled, changing nothing.
+    yaml: |
+      steps:
+        - task: LinuxService@1
+          name: legacy
+          inputs:
+            name: legacy-agent
+            state: stopped
+            enabled: false
+            checkOnly: true
+        - bash: |
+            if [ "$(legacy.changed)" = "true" ]; then echo "legacy-agent still runs or starts at boot"; fi
+notes:
+  - A second run with the same inputs reports changed=false. Restarted and reloaded count as a change on every run.
+  - Reloaded starts a unit that is not running, instead of reloading it.
+  - A static, generated, transient or masked unit cannot be enabled or disabled; asking for that fails the step.
+  - The daemon reload does not count as a change. With checkOnly it is only logged.
+  - Leaving state or enabled out keeps that part of the unit as it is.

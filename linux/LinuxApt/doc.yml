@@ -1,0 +1,54 @@
+# SPDX-License-Identifier: Apache-2.0
+summary: >-
+  The package task for Debian, Ubuntu and their derivatives. It reads what dpkg has installed, asks apt-get
+  to simulate the work, and runs apt-get only when the simulation shows a package would change. It can also
+  install a local or https .deb file, upgrade the whole machine, refresh the package lists only when they are
+  older than a given age, and clean up unneeded packages and old downloads.
+needs: >-
+  apt-get and dpkg-query on PATH (Debian, Ubuntu or a derivative). Root for every change; checkOnly works
+  without root.
+outputs:
+  changed: true when a package was installed, upgraded, removed or purged, or a download was deleted (or, with checkOnly, would have been); false otherwise. Refreshing the package lists alone is not a change.
+  cacheUpdated: true when apt-get update ran in this step; false otherwise.
+  cacheUpdateTime: When the package lists were last updated, as Unix seconds. 0 when that time cannot be found.
+examples:
+  - title: Install packages
+    description: Installs nginx and curl when missing, after refreshing package lists older than an hour.
+    yaml: |
+      steps:
+        - task: LinuxApt@1
+          name: pkgs
+          inputs:
+            name: |
+              nginx
+              curl
+            updateCache: true
+            cacheValidTime: 3600
+        - script: echo "changed=$(pkgs.changed) listsUpdated=$(pkgs.cacheUpdated) at $(pkgs.cacheUpdateTime)"
+  - title: Remove a package and its settings
+    description: Purges a package and removes the dependencies nothing needs any more.
+    yaml: |
+      steps:
+        - task: LinuxApt@1
+          inputs:
+            name: apache2
+            state: absent
+            purge: true
+            autoremove: true
+  - title: Preview a full upgrade
+    description: Shows from apt's own simulation whether a dist upgrade would change anything, and changes nothing.
+    yaml: |
+      steps:
+        - task: LinuxApt@1
+          name: upgrade
+          inputs:
+            upgrade: dist
+            checkOnly: true
+        - script: echo "upgrade waiting=$(upgrade.changed)"
+notes:
+  - name, deb and upgrade cannot be combined. One of name, deb, upgrade, updateCache, autoremove, autoclean or clean must be given.
+  - A pinned version such as curl=8.14.1-2 cannot go with state latest.
+  - A plain http deb URL is refused, as apt installs the file without a signature check.
+  - checkOnly uses apt's simulation, works without root and does not refresh the package lists.
+  - The step waits up to lockTimeout seconds (60 by default) for another apt or dpkg run to finish.
+  - A second run with the same inputs reports changed=false, except that state latest picks up new versions.

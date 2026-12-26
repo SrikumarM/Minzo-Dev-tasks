@@ -1,0 +1,40 @@
+# SPDX-License-Identifier: Apache-2.0
+summary: >-
+  Sets the machine's time zone, used for local times in logs and by cron, and optionally whether the hardware
+  clock keeps UTC or local time. The current zone is read first and changed only when it differs, with
+  timedatectl where systemd runs.
+needs: >-
+  The tzdata package (zone files under /usr/share/zoneinfo), root for any change, and systemd for hwclock.
+outputs:
+  changed: true when the time zone or the hardware clock setting changed (or, with checkOnly, would have); false otherwise.
+examples:
+  - title: Set the time zone
+    description: Puts the machine on Singapore time.
+    yaml: |
+      steps:
+        - task: LinuxTimezone@1
+          name: tz
+          inputs:
+            name: Asia/Singapore
+        - script: echo "time zone changed=$(tz.changed)"
+  - title: UTC everywhere
+    description: Sets UTC and keeps the hardware clock in UTC too.
+    yaml: |
+      steps:
+        - task: LinuxTimezone@1
+          inputs:
+            name: UTC
+            hwclock: UTC
+  - title: Check the zone
+    description: Reports whether the machine already has the zone, and changes nothing.
+    yaml: |
+      steps:
+        - task: LinuxTimezone@1
+          inputs:
+            name: Europe/Berlin
+            checkOnly: true
+notes:
+  - The name must be a zone file under /usr/share/zoneinfo, such as Europe/Berlin.
+  - hwclock needs systemd. Leave it empty on other machines.
+  - Programs that are already running may keep the old zone until they restart.
+  - A second run with the same inputs reports changed=false.

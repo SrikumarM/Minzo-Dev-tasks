@@ -1,0 +1,52 @@
+# SPDX-License-Identifier: Apache-2.0
+summary: >-
+  Formats one volume, picked by drive letter, volume path or current label, with a file system and optional
+  cluster size and label. A volume that already has the wanted file system (and cluster size, when given) is
+  never formatted again; at most its label is set. A new, unformatted (RAW) volume is formatted at once, while
+  a volume that already has another file system needs force, as formatting erases it.
+needs: >-
+  A Windows agent running as administrator, with Windows PowerShell and the Storage module. The volume must
+  already exist as a partition.
+outputs:
+  changed: true when the volume was formatted or its label set (or, with checkOnly, would have been); false otherwise.
+examples:
+  - title: Format a new data disk
+    description: Format the new E volume as NTFS with a 64 KiB cluster size and a label.
+    yaml: |
+      steps:
+        - task: WinFormat@1
+          name: fmt
+          inputs:
+            driveLetter: E
+            fileSystem: ntfs
+            newLabel: Data
+            allocationUnitSize: 65536
+        - script: echo changed=$(fmt.changed)
+  - title: Reformat a volume as ReFS
+    description: Reformat a volume found by its label as ReFS with integrity streams, erasing what it holds.
+    yaml: |
+      steps:
+        - task: WinFormat@1
+          inputs:
+            label: Scratch
+            fileSystem: refs
+            integrityStreams: true
+            force: true
+  - title: Check a volume without a drive letter
+    description: Report whether a volume picked by its path would be formatted.
+    yaml: |
+      steps:
+        - task: WinFormat@1
+          name: check
+          inputs:
+            path: \\?\Volume{01234567-89ab-cdef-0123-456789abcdef}\
+            fileSystem: exfat
+            checkOnly: true
+        - script: echo would-change=$(check.changed)
+notes:
+  - Give exactly one of driveLetter, path and label.
+  - The Windows volume, the system partition and a volume holding the agent's folders are refused, even with force.
+  - A volume with another file system or cluster size is formatted only with force true, and then loses everything on it.
+  - A volume locked by BitLocker, or whose first sector cannot be read, is refused.
+  - largeFrs and compress are for NTFS only, integrityStreams for ReFS only.
+  - A second run with the same inputs reports changed=false.

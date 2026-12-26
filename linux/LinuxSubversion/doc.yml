@@ -1,0 +1,52 @@
+# SPDX-License-Identifier: Apache-2.0
+summary: >-
+  Keeps a Subversion working copy on the agent's machine at a wanted revision, or exports the files without
+  the .svn folder. A missing folder is checked out; an existing working copy is updated, or switched when it
+  is of another URL of the same repo, only when it is not at the wanted revision. Local changes stop the step
+  unless force is true. With checkout, update and export all false it only reports the repo's revision.
+needs: >-
+  svn on PATH (or the executable input), version 1.10 or later when a password is given.
+outputs:
+  changed: true when the working copy was checked out, updated, switched or reverted, or files were exported (or, with checkOnly, would have been); false otherwise.
+  before: The revision of the working copy before the step, as a number. Empty when there was none.
+  after: The revision after the step, or with checkOnly the revision it would move to.
+examples:
+  - title: Check out trunk
+    description: Checks out or updates the working copy, signing in with a secret password.
+    yaml: |
+      steps:
+        - task: LinuxSubversion@1
+          name: svn
+          inputs:
+            repo: https://svn.example.com/app/trunk
+            dest: /srv/app/src
+            username: ci
+            password: $(svnPassword)
+        - script: echo "revision $(svn.before) to $(svn.after), changed=$(svn.changed)"
+  - title: Export a fixed revision
+    description: Writes the files of one revision without the .svn folder.
+    yaml: |
+      steps:
+        - task: LinuxSubversion@1
+          inputs:
+            repo: https://svn.example.com/app/tags/2.4.0
+            dest: /srv/releases/2.4.0
+            revision: "1842"
+            export: true
+  - title: Read the newest revision only
+    description: Reports the repo's HEAD revision without touching any folder.
+    yaml: |
+      steps:
+        - task: LinuxSubversion@1
+          name: head
+          inputs:
+            repo: https://svn.example.com/app/trunk
+            checkout: false
+            update: false
+        - script: echo "trunk is at revision $(head.after)"
+notes:
+  - dest is required unless checkout, update and export are all false.
+  - A password in the repo URL is refused. Give it in password, from a secret variable. It reaches svn on standard input only and is never cached.
+  - Changes that are not committed fail the step, unless force is true, which reverts them.
+  - export with force writes over an existing folder, which counts as a change on every run.
+  - A second run with the same revision reports changed=false.

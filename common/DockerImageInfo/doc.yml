@@ -1,0 +1,58 @@
+# SPDX-License-Identifier: Apache-2.0
+summary: >-
+  Reads each image you name with docker image inspect, or every image of the daemon when name is empty, and
+  passes the result to later steps as one JSON document, changing nothing. Use it to check that an image is
+  there, or to read its ID, size, labels or platform before a deploy step. An image the daemon does not have is
+  left out of the result rather than failing the step.
+needs: >-
+  The docker CLI on PATH, and an agent user that may use the Docker daemon, or a daemon reachable through
+  dockerHost. Runs on Linux and Windows.
+outputs:
+  changed: Always false. The task only reads.
+  count: The number of images found, as a number. Images the daemon does not have are not counted, and two names for the same image count once.
+  json: >-
+    The JSON {"images": [...]} with one docker image inspect object per image found. Every env value, the
+    command's arguments, the health-check test after its first word and labels that look like a credential are
+    shown as (hidden). Not set when it is over 16 KiB after escaping; resultFile has it then.
+  resultFile: The path of a JSON file in the agent's temp folder with the same data as json, always written. The folder is emptied when the next job starts.
+examples:
+  - title: Check that an image is there
+    description: The common case, fail a later step when the daemon does not have the image.
+    yaml: |
+      steps:
+        - task: DockerImageInfo@1
+          name: img
+          inputs:
+            name: registry.example.test/team/web:1.4.0
+        - bash: test "$(img.count)" = "1"
+  - title: Read every image of the daemon
+    description: Leave name empty to read all images, then read the result file in a later step.
+    yaml: |
+      steps:
+        - task: DockerImageInfo@1
+          name: all
+        - bash: |
+            echo "the daemon has $(all.count) images"
+            cat "$(all.resultFile)"
+  - title: Read several images on a remote daemon
+    description: Talk to a daemon over TLS and check its certificate, with the client key from a secret variable.
+    yaml: |
+      steps:
+        - task: DockerImageInfo@1
+          name: remote
+          inputs:
+            name: |
+              web:1.4.0
+              worker:1.4.0
+            dockerHost: tcp://10.0.0.5:2376
+            validateCerts: true
+            caPath: /srv/app/certs/ca.pem
+            clientCert: /srv/app/certs/cert.pem
+            clientKey: $(dockerClientKey)
+            timeout: 120
+        - script: echo "found $(remote.count) of 2 images"
+notes:
+  - A missing image does not fail the step. Compare count with the number of names to find the missing ones.
+  - A name without a tag means its latest tag. A full image ID sha256 and 64 hex digits is taken too.
+  - With name empty, every image is read with one docker command each, so a daemon with many images takes longer and json may be too big; read resultFile then.
+  - There is no checkOnly input; the task never changes anything. Each docker command may run 60 seconds by default.

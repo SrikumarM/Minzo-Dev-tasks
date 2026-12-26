@@ -1,0 +1,36 @@
+# SPDX-License-Identifier: Apache-2.0
+summary: >-
+  Reads one small file on the agent's machine and puts all its bytes, base64 encoded, into an output, so a later
+  step or job can use the content, changing nothing. A link is read through to the file it points to. Use it for
+  a small config, version or key file, not for large data.
+needs: >-
+  Nothing beyond the agent. The agent's account must be able to read the file.
+outputs:
+  changed: Always false; this task changes nothing.
+  content: The file's bytes, base64 encoded.
+  encoding: Always base64.
+  source: The path that was read, as given in src.
+examples:
+  - title: Read a config file
+    description: Read a small file and decode it in a later PowerShell step.
+    yaml: |
+      steps:
+        - task: WinSlurp@1
+          name: conf
+          inputs:
+            src: C:\apps\web\app.conf
+        - powershell: |
+            [Text.Encoding]::UTF8.GetString([Convert]::FromBase64String('$(conf.content)'))
+  - title: Print the source
+    description: Log which file was read and how its content is encoded.
+    yaml: |
+      steps:
+        - task: WinSlurp@1
+          name: ver
+          inputs:
+            src: C:\apps\web\version.txt
+        - script: echo "source=$(ver.source) encoding=$(ver.encoding)"
+notes:
+  - The file can be at most 24534 bytes; a larger one fails the step.
+  - That one output takes about half of the 64 KiB all outputs of a job may use, so read only one such file per job.
+  - Outputs are not masked and the server keeps them in plain text; do not read secret files with this task.

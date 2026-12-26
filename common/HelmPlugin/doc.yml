@@ -1,0 +1,51 @@
+# SPDX-License-Identifier: Apache-2.0
+summary: >-
+  Keeps a helm plugin of the agent's user installed, up to date or removed. The step reads helm plugin list
+  first and installs, updates or removes only when the plugin is not already that way. A plugin's own install
+  or update hook runs on the agent as the agent's user, so give only a source you trust.
+needs: >-
+  helm on PATH for the agent's user. Signature options (verify false, keyring) need helm 4 or later; helm 3
+  checks no plugin signature. Git on PATH when installing from a git repository URL. Runs on Linux and Windows.
+outputs:
+  changed: >-
+    true when the step installed, updated or removed the plugin (or, with checkOnly, would have); false when it
+    was already as asked. latest reports false when the update left the version as it was.
+examples:
+  - title: Install a plugin from a git repository
+    description: The common case. pluginName lets the step see that the plugin is already there.
+    yaml: |
+      steps:
+        - task: HelmPlugin@1
+          name: diff
+          inputs:
+            pluginPath: https://git.example.com/tools/helm-diff
+            pluginName: diff
+            pluginVersion: v3.9.11
+        - script: echo "changed=$(diff.changed)"
+  - title: Update an installed plugin
+    description: Pull the newest version of a plugin installed from a git repository URL.
+    yaml: |
+      steps:
+        - task: HelmPlugin@1
+          name: diff
+          inputs:
+            state: latest
+            pluginName: diff
+  - title: Check whether a plugin would be removed
+    description: Report the change with checkOnly and remove nothing.
+    yaml: |
+      steps:
+        - task: HelmPlugin@1
+          name: rm
+          inputs:
+            state: absent
+            pluginName: secrets
+            checkOnly: true
+        - bash: test "$(rm.changed)" = "false" || echo "the plugin is still installed"
+notes:
+  - Plain http in pluginPath is refused for present, except to this machine, such as http://localhost.
+  - A URL with a user name or password in it is refused.
+  - A local pluginPath must be the absolute path of a plugin folder; helm installs no archive file from a local path.
+  - latest updates only a plugin installed from a git repository URL, and fails when the plugin is not installed. With checkOnly it always reports a change, as it cannot know.
+  - With present, a plugin already installed at another version than pluginVersion fails the step and changes nothing.
+  - keyring works only with present and helm 4; verify is ignored for absent and latest.

@@ -1,0 +1,51 @@
+# SPDX-License-Identifier: Apache-2.0
+summary: >-
+  Reads the records of one zone on the DNS Server of the agent's own machine, all of them or only those of one
+  name, one type or both, from the default zone scope or a named one. Each record comes with its time to live,
+  timestamp, whether it ages, its raw data and its values as text, sorted by name, type and value. It changes
+  nothing.
+needs: >-
+  A Windows Server agent with the DNS Server role; it reads the zones of the local DNS server only.
+outputs:
+  changed: Always false; this task changes nothing.
+  exists: true when at least one record matched; false otherwise.
+  count: The number of records listed, as a number.
+  resultFile: The path of a JSON file with the full result, readable by later steps of the same job only.
+  json: The full result as JSON, an object with a records list (name, type, ttl, timestamp, data, aging, recordValues); not set when it is over 16 KiB, then read resultFile.
+examples:
+  - title: Does a name have an address
+    description: Check whether www has an A record in the zone.
+    yaml: |
+      steps:
+        - task: WinDnsRecordInfo@1
+          name: www
+          inputs:
+            zone: corp.example.com
+            name: www
+            type: A
+        - script: echo exists=$(www.exists) count=$(www.count)
+  - title: Export a whole zone
+    description: List every record of a zone and print the result file.
+    yaml: |
+      steps:
+        - task: WinDnsRecordInfo@1
+          name: zone
+          inputs:
+            zone: corp.example.com
+        - script: type "$(zone.resultFile)"
+  - title: List the records of a zone scope
+    description: List the MX records that a policy-split scope serves.
+    yaml: |
+      steps:
+        - task: WinDnsRecordInfo@1
+          name: mx
+          inputs:
+            zone: corp.example.com
+            type: MX
+            zoneScope: branch
+        - script: echo mx=$(mx.count)
+notes:
+  - The zone must exist on this machine's DNS Server; the step fails otherwise.
+  - A full name ending in the zone, such as www.corp.example.com, works for name too; @ is the zone itself.
+  - A large zone gives a result too big for json; read resultFile then.
+  - resultFile is removed when the next job starts.

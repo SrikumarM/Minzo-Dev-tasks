@@ -1,0 +1,41 @@
+# SPDX-License-Identifier: Apache-2.0
+summary: >-
+  Sets the time zone of the machine by its Windows time zone id, such as UTC or Singapore Standard Time, and
+  leaves it alone when it is already set. Adding _dstoff to the id keeps that zone but turns daylight saving
+  time off. The id must be one the machine knows; the step fails otherwise.
+needs: >-
+  A Windows agent running as administrator, with the time zone list of Windows (tzutil /l shows it).
+outputs:
+  changed: true when the time zone was changed (or, with checkOnly, would have been); false otherwise.
+  previous: The time zone id before the step, such as Pacific Standard Time, or with _dstoff when daylight saving time was off.
+examples:
+  - title: Set the machine to UTC
+    description: Use UTC on a server and log what it was before.
+    yaml: |
+      steps:
+        - task: WinTimezone@1
+          name: tz
+          inputs:
+            name: UTC
+        - script: echo "previous=$(tz.previous) changed=$(tz.changed)"
+  - title: Turn daylight saving time off
+    description: Keep Pacific time but without the daylight saving change.
+    yaml: |
+      steps:
+        - task: WinTimezone@1
+          name: tz
+          inputs:
+            name: Pacific Standard Time_dstoff
+  - title: Check the time zone
+    description: Report whether the machine would need a new time zone, changing nothing.
+    yaml: |
+      steps:
+        - task: WinTimezone@1
+          name: plan
+          inputs:
+            name: Singapore Standard Time
+            checkOnly: true
+notes:
+  - Give the id, not the display name.
+  - _dstoff on a zone that has no daylight saving time fails the step.
+  - A second run with the same inputs reports changed=false.

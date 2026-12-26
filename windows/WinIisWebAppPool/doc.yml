@@ -1,0 +1,55 @@
+# SPDX-License-Identifier: Apache-2.0
+summary: >-
+  Creates, changes, starts, stops, recycles or removes one IIS application pool. Its settings are given as a
+  mapping named as in the applicationPools section of the IIS configuration, with dotted keys for child
+  elements such as processModel.identityType. Only the settings listed are read and compared, and only those
+  that differ are written; the other settings of the pool stay as they are.
+needs: >-
+  A Windows agent running as administrator, also for checkOnly, with IIS installed, as only administrators may
+  read applicationHost.config.
+outputs:
+  changed: true when the pool was created, changed, started, stopped, recycled or removed (or, with checkOnly, would have been); false otherwise.
+  state: The pool's state after the run, started, stopped or absent (with checkOnly, as a real run would leave it).
+examples:
+  - title: Create a pool for a .NET Core site
+    description: Create a pool with no managed runtime that recycles once a day at 03:00.
+    yaml: |
+      steps:
+        - task: WinIisWebAppPool@1
+          name: pool
+          inputs:
+            name: ExampleAppPool
+            state: started
+            attributes: |
+              managedRuntimeVersion: ''
+              startMode: AlwaysRunning
+              processModel.identityType: ApplicationPoolIdentity
+              processModel.idleTimeout: '00:00:00'
+              recycling.periodicRestart.time: '00:00:00'
+              recycling.periodicRestart.schedule: ['03:00:00']
+        - script: echo state=$(pool.state) changed=$(pool.changed)
+  - title: Run a pool as a domain account
+    description: Set a specific account for the pool, with its password from a secret variable.
+    yaml: |
+      steps:
+        - task: WinIisWebAppPool@1
+          inputs:
+            name: ExampleAppPool
+            attributes: |
+              processModel.identityType: SpecificUser
+              processModel.userName: EXAMPLE\svc-web
+              processModel.password: '$(poolPassword)'
+  - title: Recycle a pool after a deployment
+    description: Recycle a running pool, or start it when it is stopped.
+    yaml: |
+      steps:
+        - task: WinIisWebAppPool@1
+          inputs:
+            name: ExampleAppPool
+            state: restarted
+notes:
+  - Present leaves the pool running or stopped as it is; started and stopped also start or stop it.
+  - The state restarted recycles the pool on every run, so it always reports changed=true.
+  - A key ending in password is a secret; it is masked in the log. Pass it from a secret variable in single quotes, and double any ' in the password.
+  - Quote an empty value as '' and give enum values by name, such as Integrated or AlwaysRunning.
+  - attributes cannot be given with the state absent.

@@ -1,0 +1,57 @@
+# SPDX-License-Identifier: Apache-2.0
+summary: >-
+  The same package work as LinuxDnf, always run with dnf5, for Fedora 41 and later and other machines where
+  dnf5 is installed. It plans only the installs, upgrades and removals that are needed and runs dnf5 once per
+  kind of change. With list it reads instead, and returns installed, available or update packages, or the
+  repositories. Module streams are not supported by dnf5.
+needs: >-
+  dnf5 on PATH; the step fails on a machine with only dnf 4 (use LinuxDnf there). Root for any change and for
+  updateCache; checkOnly and list work without root.
+outputs:
+  changed: true when a package was installed, upgraded, downgraded, removed or downloaded (or, with checkOnly, would have been); false otherwise. Refreshing the metadata alone is not a change.
+  results: 'What the step did, as a JSON list of strings such as ["Installed: zsh", "Removed: telnet"]. [] when nothing was needed. Not set by a checkOnly run, nor when the list is over 16 KiB.'
+  resultFile: With list, the path of a JSON file in the job's temporary folder holding the listed packages or repositories. Not set without list.
+  json: With list, the same JSON as resultFile, a list of objects with name, epoch, version, release, arch, repo and yumstate (or repoid, name and state for repos). Left unset when over 16 KiB.
+  count: With list, how many packages or repositories were listed, as a number.
+examples:
+  - title: Install a group and a package
+    description: Installs a package group and one package when they are missing.
+    yaml: |
+      steps:
+        - task: LinuxDnf5@1
+          name: pkgs
+          inputs:
+            name: |
+              @Development Tools
+              git
+        - bash: echo "results=$RESULTS"
+          env:
+            RESULTS: $(pkgs.results)
+  - title: Remove a package and what it pulled in
+    description: Removes a package and the dependencies that only it needed.
+    yaml: |
+      steps:
+        - task: LinuxDnf5@1
+          inputs:
+            name: telnet
+            state: absent
+            autoremove: true
+  - title: Preview an upgrade of everything
+    description: Shows what upgrading every package would do, changing nothing.
+    yaml: |
+      steps:
+        - task: LinuxDnf5@1
+          name: up
+          inputs:
+            name: "*"
+            state: latest
+            diff: true
+            checkOnly: true
+        - script: echo "updates waiting=$(up.changed)"
+notes:
+  - list cannot be used with name. name is required unless list, autoremove or updateCache is set.
+  - A plain http URL of an .rpm file is refused, as it would be installed without a signature check.
+  - security, bugfix and updateOnly go with state latest only. best and nobest cannot both be set.
+  - lockTimeout is accepted so LinuxDnf settings work, but dnf5 has no lock wait, so it is not used.
+  - downloadOnly downloads again on every run, so it always reports a change.
+  - A second run with the same inputs reports changed=false, except that state latest picks up new versions.

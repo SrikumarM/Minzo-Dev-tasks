@@ -1,0 +1,54 @@
+# SPDX-License-Identifier: Apache-2.0
+summary: >-
+  Keeps one line of a text file in the state you want without rewriting the rest. With present, the last line
+  that regexp matches is replaced by the line, or, when nothing matches and the line is not already there, the
+  line is added at the end or next to insertAfter or insertBefore. With absent, every line equal to the line, or
+  matched by regexp, is removed. The file is written back in its own encoding (UTF-8 or UTF-16 with or without
+  a byte order mark) and line endings, and only when its content changes.
+needs: >-
+  A Windows agent that can write the file. A validate program, when given, must be on the machine.
+outputs:
+  changed: true when the file was created or its content changed (or, with checkOnly, would have been); false when it already held what was asked.
+examples:
+  - title: Set a value in a config file
+    description: Replace the line that sets a key, or add it at the end when the file has none.
+    yaml: |
+      steps:
+        - task: WinLineInFile@1
+          name: conf
+          inputs:
+            path: C:\apps\web\app.ini
+            regexp: '^LogLevel='
+            line: LogLevel=Warning
+            backup: true
+        - script: echo "changed=$(conf.changed)"
+  - title: Remove a line from the hosts file
+    description: Take out every line that names a test host.
+    yaml: |
+      steps:
+        - task: WinLineInFile@1
+          name: hosts
+          inputs:
+            path: C:\Windows\System32\drivers\etc\hosts
+            regexp: '\sold\.example\.test$'
+            state: absent
+  - title: Add a line after a section header, checked first
+    description: Report whether a line would be added after the [main] header of a UTF-16 file, creating the file when it is missing.
+    yaml: |
+      steps:
+        - task: WinLineInFile@1
+          name: plan
+          inputs:
+            path: C:\apps\web\settings.txt
+            line: Mode=Production
+            insertAfter: '^\[main\]'
+            create: true
+            encoding: utf-16le
+            newline: windows
+            checkOnly: true
+notes:
+  - With present, line is required; with absent, line or regexp is required. backrefs needs regexp.
+  - A missing file fails unless create is true. A read-only file fails; with checkOnly it is only a warning.
+  - With backrefs and no matching line, nothing is added.
+  - The validate program checks the new content in a temporary file first; when it fails, the file is left alone and the step fails. It does not run in checkOnly.
+  - Hidden and system attributes of the file are kept. A second run with the same inputs reports changed=false.

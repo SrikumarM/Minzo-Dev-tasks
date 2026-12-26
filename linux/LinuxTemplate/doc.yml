@@ -1,0 +1,62 @@
+# SPDX-License-Identifier: Apache-2.0
+summary: >-
+  Renders a configuration file from a template in the repository, filling in values from the variables input
+  and the job's non-secret variables, and writes it only when the result differs from the file that is there.
+  The template language has the usual double-brace variables, if and for blocks, filters and comments. The same
+  step can check the result with a command first, and keep the owner, group, mode, attributes and SELinux
+  context of the file.
+needs: >-
+  Nothing beyond the agent. Root to set owner or to write where the agent user cannot; chattr for attributes;
+  SELinux enabled for the SELinux inputs.
+outputs:
+  changed: true when the file was written, or its owner, group, mode, attributes or context changed (or, with checkOnly, would have); false otherwise.
+  dest: The path of the rendered file, as given in dest.
+  checksum: The SHA-1 of the rendered content, as 40 hex digits.
+  size: The size of the rendered content in bytes, as a number.
+  backupFile: The path of the backup copy made in this step. Not set when there was none.
+examples:
+  - title: Render an nginx site
+    description: Renders the site file from the repository with two values, and checks it before it goes in place.
+    yaml: |
+      steps:
+        - checkout: self
+        - task: LinuxTemplate@1
+          name: site
+          inputs:
+            src: deploy/nginx-site.conf.j2
+            dest: /etc/nginx/conf.d/app.conf
+            variables: |
+              server_name: app.example.com
+              upstream_port: 8080
+            validate: nginx -t -c %s
+            backup: true
+        - script: echo "changed=$(site.changed) sha1=$(site.checksum) backup=$(site.backupFile)"
+  - title: Use job variables
+    description: The template reads the build number as vars.BUILD_BUILDNUMBER; values from a secret are passed in variables.
+    yaml: |
+      steps:
+        - task: LinuxTemplate@1
+          inputs:
+            src: deploy/app.env.j2
+            dest: /etc/app/app.env
+            variables: |
+              db_password: $(dbPassword)
+            mode: "0600"
+            owner: app
+  - title: Windows line endings, check only
+    description: Shows the diff a CRLF file would have, and changes nothing.
+    yaml: |
+      steps:
+        - task: LinuxTemplate@1
+          inputs:
+            src: deploy/readme.txt.j2
+            dest: /srv/share/readme.txt
+            newlineSequence: '\r\n'
+            diff: true
+            checkOnly: true
+notes:
+  - The template sees vars, the job's non-secret variables by their environment names. A key named vars in variables is refused.
+  - A secret goes in through variables from a secret variable. Values are never logged, but diff shows the rendered text, so leave it off then.
+  - force false keeps an existing file even when its content differs.
+  - The validate command runs without a shell, with %s standing for a temporary copy. It is not run with checkOnly.
+  - A second run with the same inputs and variables reports changed=false.

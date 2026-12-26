@@ -1,0 +1,63 @@
+# SPDX-License-Identifier: Apache-2.0
+summary: >-
+  Searches folders on the agent's machine for entries that pass every given test (name patterns, type, age,
+  size, mode and file content) and returns them as a JSON list with each entry's details, such as size, mode,
+  owner and times. Use it to find old logs to clean up, files with loose permissions, or files that hold a
+  given text. It never changes anything.
+needs: >-
+  Nothing beyond the agent. Folders the agent user cannot read are skipped and listed in skippedPaths.
+outputs:
+  changed: Always false; the task only reads.
+  matched: How many entries matched, as a number.
+  examined: How many entries were looked at, as a number.
+  resultFile: The path of a JSON file in the job's temporary folder with files (a list of objects with path, type, size, mode, uid, gid, owner, group, mtime, atime, ctime and more), matched, examined and skippedPaths. Kept only until the next job starts.
+  json: The same JSON object as resultFile. Left unset when over 16 KiB; read resultFile then.
+examples:
+  - title: Old log files
+    description: Lists .log files older than two weeks anywhere under /var/log/app.
+    yaml: |
+      steps:
+        - task: LinuxFind@1
+          name: old
+          inputs:
+            paths: /var/log/app
+            patterns: "*.log"
+            age: 2w
+            recurse: true
+        - bash: |
+            echo "$(old.matched) of $(old.examined) entries matched"
+            jq -r '.files[].path' "$(old.resultFile)"
+  - title: Files that hold a text
+    description: Finds configuration files that still name an old host, with their SHA-256.
+    yaml: |
+      steps:
+        - task: LinuxFind@1
+          name: refs
+          inputs:
+            paths: |
+              /etc/app
+              /srv/app/config
+            contains: db-old\.example\.test
+            recurse: true
+            getChecksum: true
+            checksumAlgorithm: sha256
+        - script: echo "files to fix=$(refs.matched)"
+  - title: World-writable folders
+    description: Lists folders that have at least the world-write bit, up to three levels down.
+    yaml: |
+      steps:
+        - task: LinuxFind@1
+          inputs:
+            paths: /srv
+            fileType: directory
+            mode: "0002"
+            exactMode: false
+            recurse: true
+            depth: 3
+            limit: 100
+notes:
+  - Patterns match the entry's own name, not its folder. With useRegex they must match the whole name.
+  - Names that start with a dot are skipped, with all they hold, unless hidden is true.
+  - age and size take a leading minus for at most, such as -2d or -10m. Without it they mean at least.
+  - A missing folder in paths is skipped with a warning, not an error.
+  - json is often over 16 KiB for a large search. Read resultFile in a later step of the same job instead.

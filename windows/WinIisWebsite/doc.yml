@@ -1,0 +1,70 @@
+# SPDX-License-Identifier: Apache-2.0
+summary: >-
+  Creates, changes, starts, stops, restarts or removes one IIS website, with its folder, application pool, id,
+  preload setting and bindings. Bindings can be added or updated, removed, or set as the whole list, including
+  https bindings with a certificate thumbprint, SNI or the central certificate store. The site is read first
+  and only what differs is changed; IIS is read again after a change for what it decided, such as a new site's
+  id.
+needs: >-
+  A Windows agent running as administrator, also for checkOnly, with IIS installed. The folder and the
+  application pool must exist; an https certificate must be in the named store (see WinCertificate).
+outputs:
+  changed: true when the site was created, changed, started, stopped, restarted or removed (or, with checkOnly, would have been); false otherwise.
+  siteId: The site's id number after the run; empty for a new site in checkOnly, and not set with the state absent.
+  state: The site's state after the run, started, stopped or absent.
+  physicalPath: The folder the site serves after the run; not set with the state absent.
+  applicationPool: The application pool the site runs in after the run; not set with the state absent.
+examples:
+  - title: Create a site with http and https
+    description: Create a started site with an http binding and an https binding that uses SNI.
+    yaml: |
+      steps:
+        - task: WinIisWebsite@1
+          name: site
+          inputs:
+            name: ExampleSite
+            physicalPath: C:\inetpub\examplesite
+            applicationPool: ExampleAppPool
+            bindings: |
+              set:
+                - port: 80
+                  hostname: www.example.com
+                - protocol: https
+                  port: 443
+                  hostname: www.example.com
+                  certificateHash: 3A5F0C9D112233445566778899AABBCCDDEEFF00
+                  useSni: true
+            preloadEnabled: true
+        - script: echo site $(site.siteId) is $(site.state)
+  - title: Add and remove bindings
+    description: Add a binding for a second host name and remove an old one, keeping the others.
+    yaml: |
+      steps:
+        - task: WinIisWebsite@1
+          inputs:
+            name: ExampleSite
+            bindings: |
+              add:
+                - port: 80
+                  hostname: shop.example.com
+              remove:
+                - ip: '*'
+                  port: 80
+                  hostname: old.example.com
+  - title: Check stopping a site
+    description: Report whether stopping a site would change anything, without stopping it.
+    yaml: |
+      steps:
+        - task: WinIisWebsite@1
+          name: stop
+          inputs:
+            name: ExampleSite
+            state: stopped
+            checkOnly: true
+        - script: echo would-change=$(stop.changed)
+notes:
+  - physicalPath is needed to create a site, and the folder is not created; a new site without bindings gets http on port 80, without applicationPool it gets DefaultAppPool.
+  - set replaces every binding and is given alone; a remove item names a binding by ip, port and hostname only.
+  - An https binding given without certificateHash keeps the certificate it has; useSni and useCcs need a hostname.
+  - The state restarted stops and starts the site on every run, so it always reports changed=true.
+  - The state absent removes the site; its folder and application pool stay.

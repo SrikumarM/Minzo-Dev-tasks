@@ -1,0 +1,55 @@
+# SPDX-License-Identifier: Apache-2.0
+summary: >-
+  Keeps one repository section of a dnf or yum .repo file with the given settings, for Fedora, RHEL and their
+  rebuilds. Only the settings given are written; others in the section and other sections of the file are left
+  as they are, and the file is rewritten only when it differs. State absent removes the section, and the file
+  when no other section is left. Passwords are masked in the log and in the diff.
+needs: >-
+  Root, or rights on the repository folder, to write the .repo file. The folder in reposdir must exist.
+outputs:
+  changed: true when the .repo file was written, created or removed, or its owner, group or mode changed (or, with checkOnly, would have); false otherwise.
+  repo: The repository id, as given in name.
+  repoFile: The absolute path of the .repo file, such as /etc/yum.repos.d/epel.repo.
+  state: The state the step brought the section to, present or absent.
+examples:
+  - title: Add a repository with signature checks
+    description: Writes a new section with its base URL and signing key.
+    yaml: |
+      steps:
+        - task: LinuxYumRepository@1
+          name: repo
+          inputs:
+            name: example-tools
+            description: Example tools
+            baseurl: https://repo.example.com/rpm/$releasever/$basearch
+            gpgcheck: true
+            gpgkey: https://repo.example.com/rpm/gpg.asc
+            enabled: true
+        - script: echo "$(repo.repo) is $(repo.state) in $(repo.repoFile), changed=$(repo.changed)"
+  - title: Private repository with a password
+    description: Signs in to the repository and keeps the file readable by root only.
+    yaml: |
+      steps:
+        - task: LinuxYumRepository@1
+          inputs:
+            name: internal
+            description: Internal builds
+            baseurl: https://builds.example.test/rpm/el9
+            username: ci
+            password: $(repoPassword)
+            mode: "0600"
+            priority: 10
+  - title: Remove a repository
+    description: Removes the section, and the file when nothing else is in it.
+    yaml: |
+      steps:
+        - task: LinuxYumRepository@1
+          inputs:
+            name: example-tools
+            state: absent
+notes:
+  - A new section needs description and one of baseurl, metalink or mirrorlist.
+  - gpgkey takes only https and file URLs.
+  - Use mode 0600 when the section holds a password, so other users cannot read it.
+  - Some settings, such as failovermethod and httpCaching, only matter to old yum versions; dnf ignores them.
+  - A second run with the same inputs reports changed=false.

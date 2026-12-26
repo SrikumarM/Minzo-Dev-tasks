@@ -1,0 +1,59 @@
+# SPDX-License-Identifier: Apache-2.0
+summary: >-
+  Renders a template file in the familiar {{ }} and {% %} style with the variables you give and the job's
+  non-secret variables, then writes the result to a file only when its content differs. The line ending and the
+  output encoding (UTF-8 or UTF-16) are set by inputs, and an existing file keeps its permissions. Use it to
+  write config files from a template kept in the repository.
+needs: >-
+  A Windows agent that can write the destination; its folder must exist. Writing under protected folders needs
+  an agent running as administrator.
+outputs:
+  changed: true when the file was created or updated (or, with checkOnly, would have been); false when it already held the rendered text, or force is false and it exists.
+  dest: The path of the destination file, as given.
+  checksum: The SHA-1 of the rendered content, in lower-case hex.
+  size: The size of the rendered content in bytes.
+  backupFile: The path of the backup copy, when backup is true and an existing file was replaced. Empty otherwise.
+examples:
+  - title: Write a config file from a template
+    description: Render a template from the repository with a few values and Windows line endings.
+    yaml: |
+      steps:
+        - task: WinTemplate@1
+          name: conf
+          inputs:
+            src: templates\web.config.j2
+            dest: C:\apps\web\web.config
+            variables: |
+              port: 8080
+              servers: [app1.example.test, app2.example.test]
+            newlineSequence: '\r\n'
+            backup: true
+        - script: echo "changed=$(conf.changed) size=$(conf.size) backup=$(conf.backupFile)"
+  - title: Write a UTF-16 file without replacing an edited one
+    description: Create the file only when it is missing, as UTF-16 with a byte order mark.
+    yaml: |
+      steps:
+        - task: WinTemplate@1
+          name: ini
+          inputs:
+            src: templates\app.ini.j2
+            dest: C:\apps\web\app.ini
+            outputEncoding: utf-16
+            force: false
+  - title: Show what would change
+    description: Log a diff of the rendered file against the current one, changing nothing.
+    yaml: |
+      steps:
+        - task: WinTemplate@1
+          name: plan
+          inputs:
+            src: templates\web.config.j2
+            dest: C:\apps\web\web.config
+            diff: true
+            checkOnly: true
+notes:
+  - The template sees vars, the job's non-secret variables by their environment names, such as vars.BUILD_BUILDNUMBER; secret variables are left out.
+  - Values are never logged, but diff shows the rendered text, so leave it off when the file holds a secret.
+  - The default line ending is LF; in pipeline YAML write CRLF as '\r\n' in single quotes.
+  - The template must be UTF-8 text, and src cannot hold .. parts.
+  - A second run with the same inputs reports changed=false.

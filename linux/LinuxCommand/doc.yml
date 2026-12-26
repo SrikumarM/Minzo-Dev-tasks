@@ -1,0 +1,53 @@
+# SPDX-License-Identifier: Apache-2.0
+summary: >-
+  Runs one program directly, with no shell between, so pipes, redirects and $(...) reach the program as plain
+  text and cannot be injected. The command line is split into words the way a shell would, or argv gives each
+  word on its own line. A creates or removes path makes the step safe to run again, by skipping the program
+  when its work is already done.
+needs: >-
+  The program itself, on PATH or by its path. Nothing else beyond the agent.
+outputs:
+  changed: true when the program ran (or, with checkOnly, would have run); false when a creates or removes check skipped it.
+  rc: The program's exit code, as a number. 0 when it was skipped.
+  stdout: What the program wrote to standard output, at most 16 KiB (the full text is in the log), without trailing line breaks unless stripEmptyEnds is false. Empty when skipped. Not masked.
+  stderr: What the program wrote to standard error, under the same rules as stdout.
+examples:
+  - title: Run a migration once
+    description: Runs the tool only while its marker file is missing.
+    yaml: |
+      steps:
+        - task: LinuxCommand@1
+          name: migrate
+          inputs:
+            cmd: /srv/app/bin/migrate --apply --log /srv/app/migrate.log
+            chdir: /srv/app
+            creates: /srv/app/.migrated
+        - script: echo "ran=$(migrate.changed) rc=$(migrate.rc)"
+  - title: Arguments with spaces
+    description: Gives each argument on its own line, passed exactly as written.
+    yaml: |
+      steps:
+        - task: LinuxCommand@1
+          inputs:
+            argv: |
+              /usr/bin/logger
+              -t
+              deploy
+              release 2.4 is live on web servers
+  - title: Read a value from the program
+    description: Captures the program's output and uses it in a later step.
+    yaml: |
+      steps:
+        - task: LinuxCommand@1
+          name: ver
+          inputs:
+            cmd: /srv/app/bin/app --version
+        - bash: echo "installed version is $VERSION"
+          env:
+            VERSION: $(ver.stdout)
+notes:
+  - Give cmd, freeForm or argv, only one of them.
+  - A nonzero exit code fails the step. rc, stdout and stderr are set on failure too.
+  - $NAME and ${NAME} in the arguments are taken from the agent's environment unless expandArgumentVars is false.
+  - checkOnly runs nothing and reports that the program would run. The creates and removes checks still apply.
+  - stdout and stderr are output variables, which the agent does not mask. Keep secrets out of them.

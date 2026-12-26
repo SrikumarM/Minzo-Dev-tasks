@@ -1,0 +1,53 @@
+# SPDX-License-Identifier: Apache-2.0
+summary: >-
+  Manages one account's explicit audit entry on a file, folder or registry key, so Windows writes an event
+  to the Security log when that account uses the kinds of access named. Present makes one entry with exactly
+  the rights and audit flags given; absent removes the matching explicit entries. The audit list is read
+  first and written only when it differs; inherited entries are never edited.
+needs: >-
+  A Windows agent running as administrator, also for checkOnly, as reading audit entries needs it. Events
+  are only written when the matching audit policy (such as File System or Registry) is on; see
+  WinAuditPolicySystem.
+outputs:
+  changed: true when the audit list changed (or, with checkOnly, would have); false otherwise.
+examples:
+  - title: Audit failed writes to a folder
+    description: Log every failed attempt by anyone to change files in a folder.
+    yaml: |
+      steps:
+        - task: WinAuditRule@1
+          name: audit
+          inputs:
+            path: C:\apps\web\config
+            user: Everyone
+            rights: Write,Delete
+            auditFlags: Failure
+        - script: echo changed=$(audit.changed)
+  - title: Audit changes to a registry key
+    description: Log successful value changes by the build account under a key and its subkeys.
+    yaml: |
+      steps:
+        - task: WinAuditRule@1
+          inputs:
+            path: HKLM:\SOFTWARE\ExampleApp
+            user: .\builder
+            rights: SetValue,CreateSubKey,Delete
+            auditFlags: Success
+  - title: Check removing an account's audit entries
+    description: Report whether removing every explicit audit entry of one account would change anything.
+    yaml: |
+      steps:
+        - task: WinAuditRule@1
+          name: rm
+          inputs:
+            path: C:\apps\web\config
+            user: Everyone
+            state: absent
+            checkOnly: true
+        - script: echo would-change=$(rm.changed)
+notes:
+  - With the state present, rights and auditFlags are required.
+  - With the state absent, only entries that match every one of rights, inheritanceFlags, propagationFlags and auditFlags given are removed; with none given, all the account's explicit entries go.
+  - inheritanceFlags defaults to both on a folder, ContainerInherit on a registry key and None on a file.
+  - A drive or share root, a registry hive root, a link and a junction are refused.
+  - A second run with the same inputs reports changed=false.

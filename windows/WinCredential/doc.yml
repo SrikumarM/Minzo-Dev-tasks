@@ -1,0 +1,52 @@
+# SPDX-License-Identifier: Apache-2.0
+summary: >-
+  Creates, changes or deletes one Credential Manager entry, picked by its target name and type, in the store
+  of the account the agent runs as. Generic entries are read back by programs such as git; Windows (domain)
+  entries are used by Windows itself to sign in to a target such as a file share. Each part given (user name,
+  secret, alias, comment, attributes, persistence) is compared with the stored entry and written only when it
+  differs.
+needs: >-
+  A Windows agent running as the account that will use the entry, with a loaded user profile. For the
+  certificate types, the certificate must be in that account's personal store.
+outputs:
+  changed: true when the entry was created, changed or deleted (or, with checkOnly, would have been); false otherwise.
+examples:
+  - title: Store a token for git
+    description: Keep a generic entry with a token that a git credential helper reads.
+    yaml: |
+      steps:
+        - task: WinCredential@1
+          name: cred
+          inputs:
+            name: git:https://git.example.com
+            type: generic_password
+            username: build-bot
+            secret: $(gitToken)
+        - script: echo changed=$(cred.changed)
+  - title: Sign in to a file share
+    description: Keep a Windows (domain) entry for a share and write its password only when the entry is new.
+    yaml: |
+      steps:
+        - task: WinCredential@1
+          inputs:
+            name: files01.example.test
+            type: domain_password
+            username: EXAMPLE\svc-build
+            secret: $(shareSecret)
+            updateSecret: on_create
+            comment: Build share
+  - title: Remove an entry
+    description: Delete a generic entry that is no longer used.
+    yaml: |
+      steps:
+        - task: WinCredential@1
+          inputs:
+            name: git:https://git.example.com
+            type: generic_password
+            state: absent
+notes:
+  - The secret is masked in the log and handed to Windows directly, never on a command line; at most 2560 bytes once encoded.
+  - Windows never gives back a domain entry's secret, so with updateSecret always it is written again and reported as a change on every run.
+  - An agent running as LocalSystem writes to the SYSTEM store, which no other account can use.
+  - An empty input keeps what the entry holds; attributes, when given, replace all of them.
+  - Creating a Windows (domain) entry needs username.

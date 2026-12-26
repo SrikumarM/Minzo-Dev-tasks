@@ -1,0 +1,47 @@
+# SPDX-License-Identifier: Apache-2.0
+summary: >-
+  Sets the machine's audit policy for one subcategory, or for every subcategory of a category, to success,
+  failure, both or none. Names are looked up by GUID, so English names work on any Windows language. Each
+  subcategory is read first and written only when it differs, and the value is read back so a group policy
+  that overrides it is reported.
+needs: >-
+  A Windows agent running as administrator, also for checkOnly, as reading the audit policy needs it.
+outputs:
+  changed: true when the audit policy of at least one subcategory changed (or, with checkOnly, would have); false otherwise.
+  currentAuditPolicy: A JSON object of each subcategory name and its audit policy after the run (success, failure, success and failure, or no auditing); with checkOnly, what a real run would leave.
+examples:
+  - title: Audit logon success and failure
+    description: Log both successful and failed logons in the Security log.
+    yaml: |
+      steps:
+        - task: WinAuditPolicySystem@1
+          name: audit
+          inputs:
+            subcategory: Logon
+            auditType: success,failure
+        - script: echo changed=$(audit.changed)
+  - title: Audit failures for a whole category
+    description: Give every subcategory of Account Logon failure auditing only.
+    yaml: |
+      steps:
+        - task: WinAuditPolicySystem@1
+          inputs:
+            category: Account Logon
+            auditType: failure
+  - title: Check and show the policy
+    description: Report what stopping file system auditing would change and print the resulting policy.
+    yaml: |
+      steps:
+        - task: WinAuditPolicySystem@1
+          name: fs
+          inputs:
+            subcategory: File System
+            auditType: none
+            checkOnly: true
+        - powershell: Write-Output '$(fs.currentAuditPolicy)'
+notes:
+  - Give either category or subcategory, never both.
+  - none stops auditing and cannot be given with success or failure.
+  - A subcategory may also be written as its GUID in braces, such as {0CCE9215-69AE-11D9-BED3-505054503030}.
+  - When Windows keeps another value after the write, the step fails; a group policy may set it.
+  - A second run with the same inputs reports changed=false.

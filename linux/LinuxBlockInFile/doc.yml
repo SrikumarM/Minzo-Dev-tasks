@@ -1,0 +1,54 @@
+# SPDX-License-Identifier: Apache-2.0
+summary: >-
+  Keeps a block of lines that a pipeline owns inside a file that people or packages also edit. The block sits
+  between a begin and an end marker line; the task finds the markers, replaces what is between them when it
+  differs, and leaves the rest of the file alone. A new block goes after or before a matching line, or at the
+  end. The same step can also keep the owner, group, mode, attributes and SELinux context of the file.
+needs: >-
+  Nothing beyond the agent. Root to set owner or to change a file the agent user cannot write; chattr for
+  attributes; SELinux enabled for the SELinux inputs.
+outputs:
+  changed: true when the file was written or created, or its owner, group, mode, attributes or context changed (or, with checkOnly, would have); false otherwise.
+examples:
+  - title: Keep host entries in /etc/hosts
+    description: Writes the block at the end of the file and keeps it up to date on later runs.
+    yaml: |
+      steps:
+        - task: LinuxBlockInFile@1
+          name: hosts
+          inputs:
+            path: /etc/hosts
+            marker: "# {mark} app servers"
+            block: |
+              10.0.0.11 app1.example.test
+              10.0.0.12 app2.example.test
+            backup: true
+        - script: echo "hosts changed=$(hosts.changed)"
+  - title: Add a checked block to a configuration
+    description: Puts the block after the line that opens the http section, and checks the result first.
+    yaml: |
+      steps:
+        - task: LinuxBlockInFile@1
+          inputs:
+            path: /etc/nginx/nginx.conf
+            insertAfter: ^http \{
+            block: |
+              client_max_body_size 50m;
+              server_tokens off;
+            validate: nginx -t -c %s
+            diff: true
+  - title: Remove the block
+    description: Removes the markers and everything between them.
+    yaml: |
+      steps:
+        - task: LinuxBlockInFile@1
+          inputs:
+            path: /etc/hosts
+            marker: "# {mark} app servers"
+            state: absent
+notes:
+  - Give each block in a file its own marker, or two steps will fight over the same lines.
+  - An existing block stays where it is. insertAfter and insertBefore only place a new block, and cannot be used together.
+  - The validate command runs without a shell, with %s standing for a temporary copy. It is not run with checkOnly.
+  - The file must exist unless create is true.
+  - A second run with the same inputs reports changed=false.

@@ -1,0 +1,49 @@
+# SPDX-License-Identifier: Apache-2.0
+summary: >-
+  Prepares a new data disk so partitions can be made on it. The disk is picked by exactly one of its number,
+  unique id or device path. A disk with no partition style yet (RAW) is brought online and made writable when
+  needed, then initialized with GPT or MBR; a disk that already has the wanted style is left alone. At the end
+  the disk is brought online or taken offline as the online input asks.
+needs: >-
+  A Windows agent running as administrator, with the Storage module of Windows (Get-Disk), as on Windows
+  Server 2012 and later or Windows 8 and later. Check-only runs do not need administrator.
+outputs:
+  changed: true when the disk was initialized, erased, brought online, made writable or taken offline (or, with checkOnly, would have been); false otherwise.
+  diskNumber: The number of the disk the inputs picked, such as 1. Set as soon as the disk is found, even when the step then fails.
+examples:
+  - title: Initialize a new disk with GPT
+    description: Prepare the second disk of a new server and leave it online.
+    yaml: |
+      steps:
+        - task: WinInitializeDisk@1
+          name: data
+          inputs:
+            diskNumber: 1
+            style: gpt
+        - script: echo "disk=$(data.diskNumber) changed=$(data.changed)"
+  - title: Pick the disk by unique id and leave it offline
+    description: Use the unique id, which does not move when disks are added, and keep the disk offline after it is initialized.
+    yaml: |
+      steps:
+        - task: WinInitializeDisk@1
+          name: spare
+          inputs:
+            uniqueid: 6002248072F1B2C3D4E5F60718293A4B
+            style: mbr
+            online: false
+  - title: Check what would change
+    description: See whether a disk still needs initializing without touching it.
+    yaml: |
+      steps:
+        - task: WinInitializeDisk@1
+          name: plan
+          inputs:
+            path: '\\?\scsi#disk&ven_example&prod_disk#000001#{53f56307-b6bf-11d0-94f2-00a0c91efb8b}'
+            checkOnly: true
+        - script: echo "disk=$(plan.diskNumber) wouldChange=$(plan.changed)"
+notes:
+  - Give exactly one of diskNumber, uniqueid and path; the step fails with none or more than one.
+  - The system disk, the boot disk and a disk that holds the Windows folder or the agent's folders are always refused, even with force.
+  - A disk already initialized with the other style fails unless force is true; force erases every partition and all data on that disk.
+  - When a unique id or path matches more than one disk (cloned virtual disks), the step fails instead of guessing.
+  - A second run with the same inputs reports changed=false.

@@ -1,0 +1,57 @@
+# SPDX-License-Identifier: Apache-2.0
+summary: >-
+  Brings a systemd unit to the wanted run state, start-at-boot setting and mask, and reports the unit's
+  properties afterwards. It works with the system manager, the agent user's own user manager, or the global
+  defaults for every user. Each setting is read first and changed only when it differs; restarted and
+  reloaded always act. The daemon inputs reload unit files or re-execute the manager before anything else.
+needs: >-
+  A machine that runs systemd, with systemctl on PATH. Root for the system manager; scope user needs a running
+  user manager for the agent's user. checkOnly needs no root.
+outputs:
+  changed: true when the unit was started, stopped, restarted, reloaded, enabled, disabled, masked or unmasked (or, with checkOnly, would have been); false otherwise. The daemon inputs alone are not a change.
+  activeState: The unit's ActiveState after the step, such as active, inactive or failed. Not set with scope global.
+  subState: The unit's SubState after the step, such as running, exited or dead. Not set with scope global.
+  loadState: The unit's LoadState, such as loaded, not-found or masked. Not set with scope global.
+  unitFileState: The unit's UnitFileState, such as enabled, disabled, static or masked.
+  mainPID: The process id of the unit's main process, as a number; 0 when it does not run. Not set with scope global.
+  resultFile: The path of a JSON file in the job's temporary folder with every property of the unit. Environment and mount options are left out, and command properties keep only the programs, as they may hold secrets. Not set with scope global.
+  json: The same JSON object as resultFile. Left unset when over 16 KiB; read resultFile then.
+examples:
+  - title: Start and enable a service
+    description: Reloads unit files, then starts the unit and enables it at boot.
+    yaml: |
+      steps:
+        - task: LinuxSystemd@1
+          name: web
+          inputs:
+            name: nginx.service
+            state: started
+            enabled: true
+            daemonReload: true
+        - script: echo "changed=$(web.changed) state=$(web.activeState)/$(web.subState) pid=$(web.mainPID)"
+  - title: Mask a service nobody may start
+    description: Stops the unit and masks it, so nothing can start it again.
+    yaml: |
+      steps:
+        - task: LinuxSystemd@1
+          inputs:
+            name: telnet.socket
+            state: stopped
+            masked: true
+  - title: A timer of the agent's user
+    description: Enables and starts a user timer, without root.
+    yaml: |
+      steps:
+        - task: LinuxSystemd@1
+          inputs:
+            name: backup.timer
+            scope: user
+            state: started
+            enabled: true
+notes:
+  - name is required for state, enabled and masked. daemonReload and daemonReexec can run alone.
+  - Restarted and reloaded always act and count as a change. Reloaded starts a stopped unit.
+  - Static, generated and transient units cannot be enabled or disabled. A masked unit cannot be started or enabled.
+  - scope global takes only enabled and masked, not state or the daemon inputs.
+  - With noBlock the state outputs may still show the old state.
+  - Apart from restarted and reloaded, a second run with the same inputs reports changed=false.

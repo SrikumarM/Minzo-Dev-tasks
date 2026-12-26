@@ -1,0 +1,49 @@
+# SPDX-License-Identifier: Apache-2.0
+summary: >-
+  Sets a resource limit that PAM applies when a session starts, such as how many files a service user may open.
+  The task keeps one line for the domain, type and item in a limits file, writing it only when the value
+  differs, and keeps the other lines of the file. State absent removes every line for that domain, type and
+  item.
+needs: >-
+  Root to change the file. pam_limits must be on in the PAM stack, as it is on common distributions.
+outputs:
+  changed: true when the limits file was created or changed (or, with checkOnly, would have been); false otherwise.
+examples:
+  - title: More open files for a service user
+    description: Raises the soft and hard open file limit of the app user in one line.
+    yaml: |
+      steps:
+        - task: LinuxLimits@1
+          name: nofile
+          inputs:
+            domain: app
+            limitType: both
+            item: nofile
+            value: "65536"
+        - script: echo "limits changed=$(nofile.changed)"
+  - title: Unlimited locked memory for a group
+    description: Lets the members of a group lock as much memory as they need, in limits.conf itself.
+    yaml: |
+      steps:
+        - task: LinuxLimits@1
+          inputs:
+            domain: "@db"
+            limitType: hard
+            item: memlock
+            value: unlimited
+            file: /etc/security/limits.conf
+  - title: Remove a limit
+    description: Removes the soft process limit for everyone from the default file.
+    yaml: |
+      steps:
+        - task: LinuxLimits@1
+          inputs:
+            domain: "*"
+            limitType: soft
+            item: nproc
+            state: absent
+notes:
+  - value is required with state present. nice and priority take -20 to 19, never unlimited.
+  - file must be a .conf file directly in /etc/security/limits.d, or /etc/security/limits.conf.
+  - Limits apply to sessions that start after the change. Running sessions and services keep theirs until restarted.
+  - A second run with the same inputs reports changed=false.

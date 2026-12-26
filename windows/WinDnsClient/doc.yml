@@ -1,0 +1,47 @@
+# SPDX-License-Identifier: Apache-2.0
+summary: >-
+  Sets the DNS server list of one network adapter, or of every connected adapter, for IPv4, IPv6 or both, or
+  gives the list back to DHCP. Each adapter's current list is read and compared in order; only adapters whose
+  list differs are changed, and the list is read back to confirm it took.
+needs: >-
+  A Windows agent running as administrator for a change, with Windows PowerShell and the DnsClient module.
+outputs:
+  changed: true when the DNS servers of at least one adapter changed (or, with checkOnly, would have); false otherwise.
+examples:
+  - title: Point an adapter at internal DNS servers
+    description: Set two IPv4 DNS servers, in order, on the Ethernet adapter.
+    yaml: |
+      steps:
+        - task: WinDnsClient@1
+          name: dns
+          inputs:
+            adapter: Ethernet
+            servers: |
+              10.0.0.10
+              10.0.0.11
+        - script: echo changed=$(dns.changed)
+  - title: Set IPv4 and IPv6 servers on every adapter
+    description: Give every connected adapter the same IPv4 and IPv6 servers.
+    yaml: |
+      steps:
+        - task: WinDnsClient@1
+          inputs:
+            adapter: '*'
+            addressFamily: both
+            servers: 10.0.0.10,fd00::10
+  - title: Check giving the servers back to DHCP
+    description: Report whether going back to automatic DNS servers would change anything.
+    yaml: |
+      steps:
+        - task: WinDnsClient@1
+          name: auto
+          inputs:
+            adapter: Ethernet
+            checkOnly: true
+        - script: echo would-change=$(auto.changed)
+notes:
+  - Empty servers gives the list back to DHCP (automatic).
+  - A lone * means every connected adapter with the address family on; patterns such as Eth* are not supported.
+  - With addressFamily both, give at least one IPv4 and one IPv6 address, or none.
+  - The order of the servers counts; the same servers in another order is a change.
+  - A second run with the same inputs reports changed=false.

@@ -1,0 +1,43 @@
+# SPDX-License-Identifier: Apache-2.0
+summary: >-
+  Makes rpm trust a repository's signing key, or stops trusting it. The key comes from an https URL or a file
+  on the machine; gpg reads its fingerprints, and the key is imported only when the rpm database does not have
+  it yet. Expected fingerprints make a swapped key fail the step before anything is imported. State absent
+  removes a key named by its id, URL or file.
+needs: >-
+  rpm on PATH (an rpm-based machine), gpg (gnupg2) to read a URL or file, and root for any change.
+outputs:
+  changed: true when a key was imported or removed (or, with checkOnly, would have been); false otherwise.
+  fingerprint: The full fingerprint of the main key read from the URL or file, as a comma list when there are several. Not set when key is an id.
+examples:
+  - title: Import a repository key, checked
+    description: Downloads the key and imports it only when it has the expected fingerprint.
+    yaml: |
+      steps:
+        - task: LinuxRpmKey@1
+          name: key
+          inputs:
+            key: https://repo.example.com/rpm/gpg.asc
+            fingerprint: 9DC8 5822 9FC7 DD38 854A E2D8 8D81 803C 0EBF CD88
+        - script: echo "trusted key $(key.fingerprint), changed=$(key.changed)"
+  - title: Import from a file
+    description: Imports a key file that a package or an earlier step left on the machine.
+    yaml: |
+      steps:
+        - task: LinuxRpmKey@1
+          inputs:
+            key: /etc/pki/rpm-gpg/RPM-GPG-KEY-example
+  - title: Remove an old key
+    description: Removes a key by its id.
+    yaml: |
+      steps:
+        - task: LinuxRpmKey@1
+          inputs:
+            key: "0EBFCD88"
+            state: absent
+notes:
+  - A key URL must be https, and a redirect must stay on https.
+  - fingerprint needs a key URL or file, not a key id. Spaces inside a fingerprint are ignored.
+  - A key id must already be in the rpm database. Give its URL or file to import it.
+  - checkOnly still reads the URL, but imports nothing.
+  - A second run with the same inputs reports changed=false.

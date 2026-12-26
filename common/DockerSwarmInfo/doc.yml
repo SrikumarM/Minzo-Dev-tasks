@@ -1,0 +1,57 @@
+# SPDX-License-Identifier: Apache-2.0
+summary: >-
+  Reads docker info on the agent's Docker daemon and reports whether it is in a swarm and whether it is a
+  manager. On a manager it can also list the swarm's nodes, services and tasks, each with its own filters, as
+  the docker CLI's one-line summaries or as full inspect objects. The result is written to a JSON file and,
+  when it is small enough, to the json output.
+needs: >-
+  The docker CLI on PATH and a Docker daemon the agent's user may use (on Linux, root or the docker group).
+  The lists and the unlock key need the daemon to be a swarm manager. Runs on Linux and Windows.
+outputs:
+  changed: Always false. The task never changes anything.
+  canTalkToDocker: true when docker info answered with a swarm state. false when it did not, and the step then fails.
+  dockerSwarmActive: true when the node is in a swarm; false otherwise.
+  dockerSwarmManager: true when the node is in a swarm and is a manager; false otherwise.
+  swarmUnlockKey: With unlockKey on a manager, the swarm's unlock key as a secret output, empty when managers are not locked. Not set on a node that is not a manager.
+  json: The result as a JSON object with swarmFacts and the lists asked for (nodes, services, tasks), each a JSON list. An empty object off a manager. Not set when the result is over 16 KiB; read resultFile then.
+  resultFile: The path of a JSON file in the agent's temp folder with the same result. Always written.
+examples:
+  - title: Check whether the node is a swarm manager
+    description: The common case, before a step that needs a manager.
+    yaml: |
+      steps:
+        - task: DockerSwarmInfo@1
+          name: swarm
+        - script: echo "in a swarm $(swarm.dockerSwarmActive), manager $(swarm.dockerSwarmManager)"
+  - title: List the managers and the running tasks of one service
+    description: Filters narrow each list. service picks whose tasks are read.
+    yaml: |
+      steps:
+        - task: DockerSwarmInfo@1
+          name: swarm
+          inputs:
+            nodes: true
+            nodesFilters: role=manager
+            tasks: true
+            tasksFilters: |
+              service=web
+              desired-state=running
+        - bash: cat "$(swarm.resultFile)"
+  - title: Read the full details of a service
+    description: verboseOutput gives each service as its inspect object, with credentials hidden.
+    yaml: |
+      steps:
+        - task: DockerSwarmInfo@1
+          name: swarm
+          inputs:
+            services: true
+            servicesFilters: name=web
+            verboseOutput: true
+        - script: echo '$(swarm.json)'
+notes:
+  - On a node that is not a manager only the state is read. Asking there for a list or the unlock key logs a warning.
+  - Each list may take at most 1 MiB of docker output. Over that the step fails and asks for filters.
+  - Without a service filter in tasksFilters, the tasks of every service are read.
+  - swarmFacts and verbose objects hide Env values, every driver option value, command words after the program and labels that look like credentials, and URLs lose their user and query.
+  - The unlock key goes only to the secret output swarmUnlockKey, never to json or the result file.
+  - With tls but not validateCerts the daemon's certificate is not checked, and the step logs a warning.

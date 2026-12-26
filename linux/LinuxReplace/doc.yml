@@ -1,0 +1,54 @@
+# SPDX-License-Identifier: Apache-2.0
+summary: >-
+  Rewrites every piece of a text file that a regular expression matches, such as a port number or a host name
+  that appears in several places. after and before narrow the change to one part of the file. The file is
+  written only when the text changes, and can be checked by a command before it replaces the old one. The same
+  step can also keep the owner, group, mode, attributes and SELinux context of the file.
+needs: >-
+  Nothing beyond the agent. Root to set owner or to change a file the agent user cannot write; chattr for
+  attributes; SELinux enabled for the SELinux inputs.
+outputs:
+  changed: true when the file was written, or its owner, group, mode, attributes or context changed (or, with checkOnly, would have); false otherwise.
+  backupFile: The path of the backup copy made in this step. Not set when backup is false or the file was not rewritten.
+examples:
+  - title: Change the SSH port
+    description: Rewrites the Port line, commented or not, and checks the file with sshd first.
+    yaml: |
+      steps:
+        - task: LinuxReplace@1
+          name: port
+          inputs:
+            path: /etc/ssh/sshd_config
+            regexp: ^#?Port .*$
+            replace: Port 2222
+            validate: /usr/sbin/sshd -t -f %s
+            backup: true
+        - script: echo "sshd_config changed=$(port.changed)"
+  - title: Move to a new database host
+    description: Replaces the old host name everywhere in the file, keeping the port that follows.
+    yaml: |
+      steps:
+        - task: LinuxReplace@1
+          inputs:
+            path: /etc/app/app.conf
+            regexp: db-old\.example\.test:(\d+)
+            replace: db.example.test:${1}
+  - title: Only inside one section
+    description: Changes a setting only between two section headers, and logs the diff.
+    yaml: |
+      steps:
+        - task: LinuxReplace@1
+          inputs:
+            path: /etc/app/app.ini
+            after: \[cache\]
+            before: \[logging\]
+            regexp: ^size\s*=.*$
+            replace: size = 512
+            diff: true
+notes:
+  - Write the regexp so it no longer matches once replaced, or every run changes the file again.
+  - ^ and $ match at each line. In after and before, . also matches a line break.
+  - When after or before matches nothing, nothing is replaced.
+  - The validate command runs without a shell, with %s standing for a temporary copy. It is not run with checkOnly.
+  - diff shows the text in the log. Leave it off when the file holds a secret.
+  - With a regexp that no longer matches after the change, a second run reports changed=false.

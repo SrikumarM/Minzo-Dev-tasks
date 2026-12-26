@@ -1,0 +1,78 @@
+# SPDX-License-Identifier: Apache-2.0
+summary: >-
+  Keeps one container in the state you ask for, through the docker CLI. It reads the container that exists and
+  compares only the options you give with it. A difference that docker update can make (memory, CPU, restart
+  policy, process limit) is changed in place; any other difference, a different image or recreate true makes the
+  task create the container again. The old one is first renamed to name-mz-old and removed only once the new one
+  is created, so a create that fails puts the old container back.
+needs: >-
+  The docker CLI on PATH, and an agent user that may use the Docker daemon (for example a member of the docker
+  group), or a daemon reachable through dockerHost. Registry sign-in for a pull comes from that user's own docker
+  login. Runs on Linux and Windows agents.
+outputs:
+  changed: true when the step created, recreated, updated, started, stopped, paused or removed the container, or
+    pulled a newer image (or, with checkOnly, would have); false otherwise.
+  container: The container as docker container inspect gives it, as one line of JSON, read after the change. Every
+    env value, the command's arguments, the health-check test after its first word and its output, log, storage,
+    volume and network driver options, and labels that look like a credential are shown as (hidden). Empty with
+    state absent, when the container is gone after the run (cleanup or autoRemove), in a check-only run that would
+    create it, and when the JSON is over 16 KiB, when it goes to resultFile instead.
+  status: With detach false, the container's exit code, such as 0. Empty in every other case.
+  resultFile: Set only when the container JSON is too big for the container output. The path of a JSON file in the
+    agent's temp folder holding the same hidden-values JSON. The folder is emptied when the next job starts.
+examples:
+  - title: Run a web server
+    description: The common case, a long-running container with a published port, a mounted folder and a secret.
+    yaml: |
+      steps:
+        - task: DockerContainer@1
+          name: web
+          inputs:
+            name: web
+            image: nginx:1.27
+            publishedPorts: 8080:80
+            volumes: /srv/app/html:/usr/share/nginx/html:ro
+            restartPolicy: unless-stopped
+            memory: 512m
+            env: |
+              APP_ENV=production
+              DB_PASSWORD=$(dbPassword)
+        - script: echo "web changed $(web.changed)"
+  - title: Run a one-off job and read its exit code
+    description: Use detach false to start a container, wait for it to end and remove it afterwards.
+    yaml: |
+      steps:
+        - task: DockerContainer@1
+          name: migrate
+          inputs:
+            name: app-migrate
+            image: registry.example.com/app:2.4
+            pull: always
+            command: ./migrate up
+            detach: false
+            outputLogs: true
+            cleanup: true
+        - bash: echo "the migration ended with code $(migrate.status)"
+  - title: Remove a container and its anonymous volumes
+    description: State absent stops and removes the container; it is fine when the container is already gone.
+    yaml: |
+      steps:
+        - task: DockerContainer@1
+          name: cleanup
+          inputs:
+            name: web
+            state: absent
+            keepVolumes: false
+            stopTimeout: 30
+notes:
+  - A second run with the same inputs reports changed=false, unless recreate or restart is true, or pull always finds
+    a newer image.
+  - A recreate uses only the options given, so settings made another way are lost. Use comparisons to set a mode per
+    option (strict, allow_more_present, ignore). A failed create puts the old container back, but a failed start
+    after a recreate (a port already taken) cannot, as the old one is already removed.
+  - checkOnly pulls, creates and removes nothing, and with state healthy it does not wait for the health check.
+  - Env values go to Docker through a private env file and are hidden in the outputs and the diff. Labels, log
+    options, storage options, mount volume options and network driver options do reach the docker command line;
+    the step warns when one of them looks like a credential.
+  - detach false needs state started, cleanup needs detach false, and an exit code other than 0 fails the step.
+  - dockerHost takes unix://, npipe:// or tcp:// only; tls true without validateCerts logs a warning.

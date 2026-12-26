@@ -1,0 +1,58 @@
+# SPDX-License-Identifier: Apache-2.0
+summary: >-
+  Use it to learn which cluster a pipeline talks to and what it serves, for example to check the Kubernetes
+  version or whether an API group is there before a deploy. The step runs kubectl version and reads the API
+  discovery of every group version, skipping (with a warning) one that does not answer, such as an aggregated
+  API whose service is down. It never changes the cluster.
+needs: >-
+  kubectl on PATH, and a kubeconfig, a kubernetes connection or an API server URL with a token or client
+  certificate that can read the API discovery. Runs on Linux and Windows.
+outputs:
+  changed: Always false. The task only reads.
+  clientVersion: The kubectl version on the agent, such as v1.31.2.
+  serverVersion: The cluster's version, such as v1.30.5.
+  host: >-
+    The API server URL of the context used, without any user name, password or query. Empty when kubectl
+    config view gives no single cluster.
+  resultFile: >-
+    Path of a JSON file in the job's temp folder with version (client and the full server version), apis (each
+    group version, then each kind with name, singularName, namespaced, preferred, shortNames and categories) and
+    connection (server, proxy-url, insecure-skip-tls-verify, tls-server-name; never credentials). The folder is
+    emptied when the next job starts.
+  json: The same JSON as resultFile, set only when it is at most 16 KiB, which a real cluster often passes.
+examples:
+  - title: Read the cluster version
+    description: The common case, using a kubernetes connection to the cluster.
+    yaml: |
+      steps:
+        - task: KubeClusterInfo@1
+          name: cluster
+          inputs:
+            connection: my-cluster
+        - script: echo "cluster $(cluster.host) runs $(cluster.serverVersion)"
+  - title: Check that an API group is served
+    description: Read the result file in a later step of the same job, here for an API group a backup tool adds.
+    yaml: |
+      steps:
+        - task: KubeClusterInfo@1
+          name: cluster
+          inputs:
+            kubeconfig: /srv/kube/config
+            context: staging
+        - bash: grep -q '"backup.example.com/v1"' "$(cluster.resultFile)" && echo "the backup API is served"
+  - title: Connect with an API server URL and a token
+    description: No kubeconfig on the agent; the token comes from a secret variable.
+    yaml: |
+      steps:
+        - task: KubeClusterInfo@1
+          name: cluster
+          inputs:
+            host: https://10.0.0.10:6443
+            apiKey: $(clusterToken)
+            caCert: /srv/kube/ca.pem
+        - script: echo "kubectl $(cluster.clientVersion) on the agent"
+notes:
+  - connection cannot go with kubeconfig, host, apiKey or the certificate inputs. context needs a kubeconfig, not a token connection or host.
+  - A token or a key given as PEM text is masked and goes only into a private temporary kubeconfig that the step removes.
+  - Read resultFile, not json, for a full cluster. Over 16 KiB the json output is not set.
+  - checkOnly makes no difference, because the task changes nothing.

@@ -1,0 +1,68 @@
+# SPDX-License-Identifier: Apache-2.0
+summary: >-
+  Keeps one Windows service as the step describes it, through the Service Control Manager. The step reads the
+  service's status and settings, changes each setting the inputs give that differs, sets the start mode, and
+  then starts, stops, pauses or continues the service as the wanted state needs. A missing service is created
+  when path is given, and state absent stops and deletes it.
+needs: >-
+  A Windows agent running as administrator, which the Service Control Manager needs to create, change or
+  control a service. Reading a service and checkOnly work with less, for services an ordinary user may query.
+outputs:
+  changed: true when the step created, changed, started, stopped, paused, continued or deleted the service (or, with checkOnly, would have); false otherwise.
+  exists: true when the service exists after the step, false when it does not (also after state absent, and with checkOnly when it would be deleted).
+  state: >-
+    The service's state after the step, as running, stopped or paused (or starting, stopping, pausing or
+    continuing when no change was asked and Windows is still moving it). Empty when the service does not exist.
+  startMode: >-
+    The start mode after the step, as auto, delayed, manual or disabled (boot or system for a driver). Empty when
+    the service does not exist.
+examples:
+  - title: Create a service and start it at boot
+    description: Install a program as a service that runs as a managed account and starts automatically.
+    yaml: |
+      steps:
+        - task: WinService@1
+          name: svc
+          inputs:
+            name: AppWorker
+            path: '"C:\apps\worker\worker.exe" --service'
+            displayName: App worker
+            description: Processes the app's background jobs.
+            username: EXAMPLE\svc-worker$
+            startMode: auto
+            state: started
+            failureActions: |
+              restart 60000
+              restart 60000
+              none
+            failureResetPeriodSec: 86400
+        - script: echo "state=$(svc.state) mode=$(svc.startMode)"
+  - title: Run a service as a user with a password
+    description: Change the account of an existing service and set its password from a secret variable.
+    yaml: |
+      steps:
+        - task: WinService@1
+          inputs:
+            name: AppWorker
+            username: .\appuser
+            password: $(appUserPassword)
+            updatePassword: always
+            state: restarted
+  - title: Check whether an old service would be removed
+    description: A dry run that reports whether the service is still there, deleting nothing.
+    yaml: |
+      steps:
+        - task: WinService@1
+          name: old
+          inputs:
+            name: LegacyUpdater
+            state: absent
+            checkOnly: true
+        - powershell: Write-Host "would delete=$(old.changed)"
+notes:
+  - A second run with the same inputs reports changed=false. Restarted, and updatePassword always, count as a change on every run.
+  - The step changes only the settings its inputs give; inputs left out keep what the service has.
+  - Windows cannot show a service's password, so the step sets it only on create, when the account changes, or with updatePassword always.
+  - The password is never shown in the log. Give it as a secret variable.
+  - A running service with running dependents cannot be stopped unless forceDependentServices is true; the dependents are not started again.
+  - Put a program path that holds a space in quotes. The step warns when it is not.

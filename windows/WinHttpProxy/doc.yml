@@ -1,0 +1,45 @@
+# SPDX-License-Identifier: Apache-2.0
+summary: >-
+  Sets the machine-wide WinHTTP proxy, the one netsh winhttp show proxy shows and that services and system
+  tools use, or turns it off for direct access. The inputs together are the whole setting: the current proxy
+  and bypass list are read and written only when either differs. The proxy can also be copied from the
+  Internet Options of the agent's account.
+needs: >-
+  A Windows agent running as administrator for a real change; checkOnly needs only read rights.
+outputs:
+  changed: true when the WinHTTP proxy setting changed (or, with checkOnly, would have); false when it already matched.
+examples:
+  - title: Use a proxy with a bypass list
+    description: Send WinHTTP traffic through one proxy, but reach local names and the internal network directly.
+    yaml: |
+      steps:
+        - task: WinHttpProxy@1
+          name: proxy
+          inputs:
+            proxy: proxy.example.com:8080
+            bypass: |
+              <local>
+              *.example.test
+              10.*
+        - script: echo changed=$(proxy.changed)
+  - title: Copy the Internet Options proxy
+    description: Take the fixed proxy and bypass list from the Internet Options of the agent's account.
+    yaml: |
+      steps:
+        - task: WinHttpProxy@1
+          inputs:
+            source: ie
+  - title: Check turning the proxy off
+    description: Report whether going to direct access would change anything.
+    yaml: |
+      steps:
+        - task: WinHttpProxy@1
+          name: direct
+          inputs:
+            checkOnly: true
+        - script: echo would-change=$(direct.changed)
+notes:
+  - Leaving proxy and source empty turns the proxy off, so programs that use WinHTTP connect directly.
+  - bypass needs proxy; source cannot be used with proxy or bypass.
+  - source ie reads the settings of the account the agent runs as; automatic detection and setup scripts are not copied.
+  - A second run with the same inputs reports changed=false.

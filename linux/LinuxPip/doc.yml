@@ -1,0 +1,50 @@
+# SPDX-License-Identifier: Apache-2.0
+summary: >-
+  Keeps Python packages installed with pip, either in a virtualenv the task creates when it is missing or for
+  the machine's own Python. It reads what pip has installed, and runs pip only for packages that are missing,
+  have the wrong version, are outdated (state latest) or must go. Package lines are plain names with an
+  optional version; URLs, paths and pip options in them are refused.
+needs: >-
+  Python 3 with pip (python3 by default), and venv or the virtualenv command for a virtualenv. Root to change
+  the system's Python; not for a virtualenv or a user-owned pip given as executable.
+outputs:
+  changed: true when a package was installed, upgraded, reinstalled or removed, or the virtualenv was created (or, with checkOnly, would have been); false otherwise.
+examples:
+  - title: App packages in a virtualenv
+    description: Creates the virtualenv when missing and installs pinned packages into it.
+    yaml: |
+      steps:
+        - task: LinuxPip@1
+          name: pip
+          inputs:
+            names: |
+              requests==2.32.3
+              gunicorn>=23.0
+            virtualenv: /srv/app/venv
+            virtualenvPython: python3.12
+        - script: echo "packages changed=$(pip.changed)"
+  - title: From a requirements file and a private index
+    description: Installs the requirements of the checked-out app from an internal index.
+    yaml: |
+      steps:
+        - checkout: self
+        - task: LinuxPip@1
+          inputs:
+            requirements: $(Build.SourcesDirectory)/requirements.txt
+            virtualenv: /srv/app/venv
+            extraArgs: --index-url https://pypi.example.test/simple
+  - title: Keep a tool up to date
+    description: Upgrades one package in the virtualenv when pip reports it as outdated.
+    yaml: |
+      steps:
+        - task: LinuxPip@1
+          inputs:
+            names: certifi
+            state: latest
+            virtualenv: /srv/app/venv
+notes:
+  - Give names or requirements, not both. version needs exactly one package in names and no version written there.
+  - executable cannot go with virtualenv, which has its own pip.
+  - forcereinstall installs every package again on each run, so it always reports a change.
+  - breakSystemPackages lets pip change a Python the OS marks as its own. A virtualenv is the safer choice.
+  - Apart from forcereinstall and new versions for latest, a second run with the same inputs reports changed=false.

@@ -1,0 +1,60 @@
+# SPDX-License-Identifier: Apache-2.0
+summary: >-
+  Removes one image name, or a whole image by ID, from the daemon when it is there. A name goes alone while the
+  image has other names; with its last name, or by ID, the image itself is deleted, and with it its parent
+  layers that have no name and that no other image uses, unless prune is false. An image that is not there is
+  not an error, so the step is safe to run again.
+needs: >-
+  The docker CLI on PATH, and an agent user that may use the Docker daemon, or a daemon reachable through
+  dockerHost. Runs on Linux and Windows.
+outputs:
+  changed: true when a name or an image was removed (or, with checkOnly, would be); false when the image was not there.
+  imageId: The ID of the image the name pointed to, as sha256 and 64 hex digits; empty when it was not there.
+  deleted: The image and layer IDs docker deleted, comma-separated. Empty when only a name went, when nothing was there, and with checkOnly.
+  untagged: The names docker removed, comma-separated. Empty when nothing was there, and with checkOnly.
+  json: >-
+    The JSON {"image": {...}, "deleted": [...], "untagged": [...]} with the docker image inspect data from before
+    the removal (null when the image was not there) and the two lists. Every env value, the command's arguments,
+    the health-check test after its first word and labels that look like a credential are shown as (hidden). Not
+    set when it is over 16 KiB after escaping; resultFile has it then.
+  resultFile: The path of a JSON file in the agent's temp folder with the same data as json, always written. The folder is emptied when the next job starts.
+examples:
+  - title: Remove an old version
+    description: The common case, remove one name and log what docker removed.
+    yaml: |
+      steps:
+        - task: DockerImageRemove@1
+          name: old
+          inputs:
+            name: registry.example.test/team/web
+            tag: 1.3.0
+        - script: echo "removed $(old.untagged) and deleted $(old.deleted)"
+  - title: Remove an image by ID with all its names
+    description: Force the removal of an image that other names point to, and keep its unnamed parent layers.
+    yaml: |
+      steps:
+        - task: DockerImageRemove@1
+          name: byid
+          inputs:
+            name: sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef
+            force: true
+            prune: false
+  - title: See what a removal would do
+    description: With checkOnly and diff, nothing is removed; the log shows the image's ID and names before and after.
+    yaml: |
+      steps:
+        - task: DockerImageRemove@1
+          name: check
+          inputs:
+            name: web
+            checkOnly: true
+            diff: true
+        - bash: |
+            if [ "$(check.changed)" = "true" ]; then
+              echo "the image $(check.imageId) would lose the name web"
+            fi
+notes:
+  - A second run reports changed false, as the name or image is already gone.
+  - An image ID removes the image only when no other name points to it, and only when no stopped container uses it; force removes it anyway. Docker never removes the image of a running container.
+  - A name without a tag or digest means the tag input, latest by default.
+  - With checkOnly, deleted and untagged are empty; diff shows what would go.

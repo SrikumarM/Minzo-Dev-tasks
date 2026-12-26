@@ -1,0 +1,59 @@
+# SPDX-License-Identifier: Apache-2.0
+summary: >-
+  Puts files from the checked-out repository, from elsewhere on the machine, or from given text in place on the
+  agent's machine. Each file is compared by content first, so only files that differ are written, through a
+  temporary file renamed over the old one. The same step keeps the owner, group, mode, attributes and SELinux
+  context of what it copies, and can check a source's hash or run a check command before a file is replaced.
+needs: >-
+  Nothing beyond the agent. Root to set owner or to write where the agent user cannot; chattr for attributes;
+  SELinux enabled for the SELinux inputs.
+outputs:
+  changed: true when a file or folder was written or created, or its owner, group, mode, attributes or context changed (or, with checkOnly, would have); false otherwise.
+  dest: The path written. For a single file the file itself, for a folder the folder copied into.
+  checksum: The SHA-1 of the copied file, as 40 hex digits. Empty for a folder and for content.
+  size: The size of the copied file or content in bytes, as a number. Empty for a folder.
+  backupFile: The path of the backup copy made in this step. Empty when there was none.
+examples:
+  - title: Copy a file from the repository
+    description: Copies a configuration file, backing up the old one when it differs.
+    yaml: |
+      steps:
+        - checkout: self
+        - task: LinuxCopy@1
+          name: conf
+          inputs:
+            src: deploy/app.conf
+            dest: /etc/app/app.conf
+            owner: root
+            group: app
+            mode: "0640"
+            backup: true
+        - script: echo "sha1 $(conf.checksum), $(conf.size) bytes, backup $(conf.backupFile)"
+  - title: Write a secret to a file
+    description: Writes text from a secret variable; it never reaches the log or a diff.
+    yaml: |
+      steps:
+        - task: LinuxCopy@1
+          inputs:
+            content: $(apiToken)
+            dest: /etc/app/token
+            owner: app
+            mode: "0600"
+  - title: Copy a folder's content on the machine
+    description: Copies what a release folder holds into the web root, keeping each file's mode.
+    yaml: |
+      steps:
+        - task: LinuxCopy@1
+          inputs:
+            src: /srv/releases/2.4/
+            remoteSrc: true
+            dest: /var/www/app/
+            mode: preserve
+            directoryMode: "0755"
+notes:
+  - Set src or content. content never goes to the log, shows no diff and leaves the checksum output empty.
+  - A src folder ending in / copies what it holds. Without the / the folder itself goes into dest.
+  - force false leaves any existing file alone and writes only missing ones.
+  - The validate command runs without a shell, with %s standing for a temporary copy. It is not run with checkOnly.
+  - mode preserve cannot go with content.
+  - A second run with the same inputs reports changed=false.

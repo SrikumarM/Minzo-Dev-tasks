@@ -1,0 +1,44 @@
+# SPDX-License-Identifier: Apache-2.0
+summary: >-
+  Reads swarm nodes with docker node inspect and gives them as one JSON list. Name some nodes by hostname or
+  ID, set self for the node the agent's daemon runs on, or leave both empty to read every node. A node that is
+  not in the swarm is logged and left out, not an error.
+needs: >-
+  The docker CLI on PATH, and the daemon it talks to must be a swarm manager. Runs on Linux and Windows.
+outputs:
+  changed: Always false. The task never changes anything.
+  count: How many nodes are in the result, as a number. 0 when none was found.
+  json: A JSON list of the nodes' inspect objects, with labels that look like credentials shown as (hidden) and URLs without their user and query. An empty list when none was found. Not set when it is over 16 KiB; read resultFile then.
+  resultFile: The path of a JSON file in the agent's temp folder with the same list. Always written.
+examples:
+  - title: Read every node
+    description: The common case. Counts the nodes of the swarm.
+    yaml: |
+      steps:
+        - task: DockerNodeInfo@1
+          name: nodes
+        - script: echo "the swarm has $(nodes.count) nodes"
+  - title: Read some nodes by name
+    description: Names one per line or comma-separated. This form needs jq on the agent.
+    yaml: |
+      steps:
+        - task: DockerNodeInfo@1
+          name: nodes
+          inputs:
+            name: worker-1, worker-2
+        - bash: jq '.[].Status.State' "$(nodes.resultFile)"
+  - title: Read this node only
+    description: self reads the node the agent's daemon runs on.
+    yaml: |
+      steps:
+        - task: DockerNodeInfo@1
+          name: me
+          inputs:
+            self: true
+        - script: echo '$(me.json)'
+notes:
+  - self wins over name.
+  - Reading every node takes one docker node inspect, whose output may be at most 1 MiB. On a large swarm, name the nodes.
+  - A node named twice is listed twice.
+  - checkOnly is not an input, because the task changes nothing.
+  - With tls but not validateCerts the daemon's certificate is not checked, and the step logs a warning.

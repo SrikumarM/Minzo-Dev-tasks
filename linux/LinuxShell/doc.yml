@@ -1,0 +1,58 @@
+# SPDX-License-Identifier: Apache-2.0
+summary: >-
+  Runs one or more lines of shell commands with /bin/sh or a shell you name, with pipes, redirects and
+  variables. Unlike a plain script step it can skip itself with a creates or removes path, feed text to
+  standard input, and hand its exit code and output to later steps. Prefer LinuxCommand when no shell feature
+  is needed, as nothing in the arguments is then expanded.
+needs: >-
+  The shell, /bin/sh by default, and the programs the commands use.
+outputs:
+  changed: true when the shell ran (or, with checkOnly, would have run); false when a creates or removes check skipped it.
+  rc: The shell's exit code, as a number. 0 when it was skipped.
+  stdout: What the commands wrote to standard output, at most 16 KiB (the full text is in the log), without trailing line breaks. Empty when skipped. Not masked.
+  stderr: What the commands wrote to standard error, under the same rules as stdout.
+examples:
+  - title: Commands with a pipe, run once
+    description: Imports a database dump with bash, skipping the step when the marker file exists.
+    yaml: |
+      steps:
+        - task: LinuxShell@1
+          name: import
+          inputs:
+            cmd: |
+              set -e
+              gunzip -c /srv/dumps/seed.sql.gz | psql -U app appdb
+              touch /srv/app/.seeded
+            executable: /bin/bash
+            creates: /srv/app/.seeded
+          env:
+            PGPASSWORD: $(dbPassword)
+        - script: echo "import ran=$(import.changed) rc=$(import.rc)"
+  - title: Read a value for later steps
+    description: Counts the files waiting in a queue folder.
+    yaml: |
+      steps:
+        - task: LinuxShell@1
+          name: queue
+          inputs:
+            cmd: ls /srv/app/queue | wc -l
+        - bash: echo "$COUNT files waiting"
+          env:
+            COUNT: $(queue.stdout)
+  - title: Text on standard input
+    description: Passes a list on standard input to a command.
+    yaml: |
+      steps:
+        - task: LinuxShell@1
+          inputs:
+            cmd: sort -u > /srv/app/allowed-hosts.txt
+            stdin: |
+              app1.example.test
+              app2.example.test
+            removes: /srv/app
+notes:
+  - Give cmd or freeForm, not both.
+  - Pass secrets through the step's env and read them as variables. Never write them into the commands.
+  - A nonzero exit code fails the step. rc, stdout and stderr are set on failure too.
+  - checkOnly runs nothing and reports that the shell would run. The creates and removes checks still apply.
+  - Without creates or removes every run reports changed=true.

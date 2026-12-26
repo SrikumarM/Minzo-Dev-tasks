@@ -1,0 +1,47 @@
+# SPDX-License-Identifier: Apache-2.0
+summary: >-
+  Turns inheritance of access entries from the parent folder off or on for one file or folder. When turning
+  it off, the entries that came from the parent are either kept as the path's own entries or removed; when
+  turning it on, own entries that only repeat an inherited one can be cleaned up. Nothing is written when
+  inheritance is already as wanted.
+needs: >-
+  A Windows agent whose account may change the access of the path, such as an administrator or the owner.
+outputs:
+  changed: true when inheritance was turned off or on (or, with checkOnly, would have been); false when it was already as wanted.
+examples:
+  - title: Stop inheriting and keep the entries
+    description: Turn inheritance off on a folder and keep what it inherited as its own entries.
+    yaml: |
+      steps:
+        - task: WinAclInheritance@1
+          name: inh
+          inputs:
+            path: C:\apps\web\secrets
+            state: absent
+            reorganize: true
+        - script: echo changed=$(inh.changed)
+  - title: Inherit from the parent again
+    description: Turn inheritance back on and remove own entries that now only repeat inherited ones.
+    yaml: |
+      steps:
+        - task: WinAclInheritance@1
+          inputs:
+            path: C:\apps\web\secrets
+            state: present
+            reorganize: true
+  - title: Check before turning inheritance off
+    description: Report whether turning inheritance off would change anything, without changing it.
+    yaml: |
+      steps:
+        - task: WinAclInheritance@1
+          name: check
+          inputs:
+            path: C:\apps\web
+            checkOnly: true
+        - script: echo would-change=$(check.changed)
+notes:
+  - The default state is absent, which turns inheritance off.
+  - With state absent and reorganize false, inherited entries are removed; the step fails before any change when no allow entry for the path itself would be left.
+  - Turning inheritance on for a folder also updates what its files and subfolders inherit.
+  - A drive or share root, a link and a junction are refused.
+  - A second run with the same inputs reports changed=false.

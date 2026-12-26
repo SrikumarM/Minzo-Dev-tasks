@@ -1,0 +1,58 @@
+# SPDX-License-Identifier: Apache-2.0
+summary: >-
+  Creates, changes or removes one web application under an IIS site. It sets the folder the application serves,
+  the application pool it runs in, and the account IIS reads the folder with, either the visitor's own
+  (pass-through) or a specific user. The current settings are read first and only those that differ are
+  changed; removing the application leaves its folder and files in place.
+needs: >-
+  A Windows agent running as administrator, also for checkOnly, with IIS installed. The site and the
+  application pool must exist, and a local folder must exist before it is served.
+outputs:
+  changed: true when the application was created, changed or removed (or, with checkOnly, would have been); false otherwise.
+  physicalPath: The folder the application serves after the run; not set with the state absent.
+  applicationPool: The application pool it runs in after the run; not set with the state absent.
+  connectAs: pass_through or specific_user after the run; not set with the state absent.
+  username: The account IIS connects as with specific_user, empty for pass-through; not set with the state absent.
+examples:
+  - title: Add an API application to a site
+    description: Create an application in its own pool and read the pool back in a later step.
+    yaml: |
+      steps:
+        - task: WinIisWebApplication@1
+          name: app
+          inputs:
+            name: api
+            site: Default Web Site
+            physicalPath: C:\inetpub\shop\api
+            applicationPool: ExampleApiPool
+        - script: echo runs in $(app.applicationPool) changed=$(app.changed)
+  - title: Serve an application from a share
+    description: Read the application's folder from a share as a service account.
+    yaml: |
+      steps:
+        - task: WinIisWebApplication@1
+          inputs:
+            name: shop/reports
+            site: Default Web Site
+            physicalPath: \\files01.example.test\web\reports
+            connectAs: specific_user
+            username: EXAMPLE\webcontent
+            password: $(webcontentPassword)
+  - title: Check removing an application
+    description: Report whether removing an application from IIS would change anything.
+    yaml: |
+      steps:
+        - task: WinIisWebApplication@1
+          name: rm
+          inputs:
+            name: old-api
+            site: Default Web Site
+            state: absent
+            checkOnly: true
+        - script: echo would-change=$(rm.changed)
+notes:
+  - physicalPath is needed to create the application; a new application without applicationPool uses the site's default pool.
+  - connectAs specific_user needs username and password; the password is masked in the log and compared without being read back.
+  - The site's root cannot be given; it is the site itself, see WinIisWebsite.
+  - The state absent removes the application from IIS only; its folder and files stay.
+  - A second run with the same inputs reports changed=false.

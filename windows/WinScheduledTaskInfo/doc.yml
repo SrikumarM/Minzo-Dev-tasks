@@ -1,0 +1,48 @@
+# SPDX-License-Identifier: Apache-2.0
+summary: >-
+  Reads one Task Scheduler folder, changing nothing: whether it exists and the names of its tasks, hidden ones
+  included. With name it also reads that task: its actions, triggers, principal (account and logon type),
+  registration info, settings and state with the last and next run. Use it to check a task made by
+  WinScheduledTask or by an installer.
+needs: >-
+  Nothing beyond the agent. Some tasks can only be read by an agent running as administrator.
+outputs:
+  changed: Always false; this task changes nothing.
+  folderExists: true when the folder exists; false otherwise.
+  folderTaskCount: The number of tasks in the folder, hidden ones included, such as 5. 0 when the folder does not exist.
+  taskExists: With name, true when the folder has that task, false when not. Empty without name.
+  resultFile: >-
+    The path of a JSON file in the agent's temp folder holding folderExists, folderTaskCount and
+    folderTaskNames, and with name taskExists and, when it exists, actions, triggers, principal,
+    registrationInfo, settings and state. The folder is emptied when the next job starts.
+  json: The same JSON as resultFile, set only when it is at most 16 KiB after escaping; empty otherwise.
+examples:
+  - title: List a folder
+    description: See how many tasks a folder holds.
+    yaml: |
+      steps:
+        - task: WinScheduledTaskInfo@1
+          name: folder
+          inputs:
+            path: \Example\
+        - script: echo "exists=$(folder.folderExists) tasks=$(folder.folderTaskCount)"
+  - title: Read one task
+    description: Check that a task exists and print its details from the result file.
+    yaml: |
+      steps:
+        - task: WinScheduledTaskInfo@1
+          name: backup
+          inputs:
+            path: \Example\
+            name: NightlyBackup
+        - script: echo "taskExists=$(backup.taskExists)" && type "$(backup.resultFile)"
+  - title: List the root folder
+    description: Read the tasks of the root folder, the default path.
+    yaml: |
+      steps:
+        - task: WinScheduledTaskInfo@1
+          name: root
+notes:
+  - A folder or task that does not exist is not an error; folderExists or taskExists is false.
+  - The folder path starts with a backslash; the last backslash may be left out.
+  - The task name is exact and has no folder in it.

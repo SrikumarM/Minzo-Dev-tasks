@@ -1,0 +1,35 @@
+# SPDX-License-Identifier: Apache-2.0
+summary: >-
+  Renames the agent's machine. The new name takes effect at the next restart, which this task never starts; it
+  reports through restartNeeded that one is due. A rename already waiting for a restart counts as done, so a
+  second run changes nothing. A machine joined to a domain is not renamed.
+needs: >-
+  A Windows agent running as administrator, on a machine that is not joined to a domain.
+outputs:
+  changed: true when the new name was set for the next restart (or, with checkOnly, would have been); false when it was already set.
+  restartNeeded: true when the running name differs from the wanted one, so a restart is needed; false otherwise.
+examples:
+  - title: Rename a new build machine
+    description: Rename the machine and show whether a restart is needed.
+    yaml: |
+      steps:
+        - task: WinHostname@1
+          name: host
+          inputs:
+            name: BUILD-01
+        - script: echo restart=$(host.restartNeeded)
+  - title: Check the name
+    description: Report whether the machine would need renaming, without renaming it.
+    yaml: |
+      steps:
+        - task: WinHostname@1
+          name: check
+          inputs:
+            name: WEB-02
+            checkOnly: true
+        - script: echo would-change=$(check.changed)
+notes:
+  - The name is 1 to 15 letters, digits and hyphens, not only digits, and does not start or end with a hyphen; a full DNS name is refused.
+  - A machine joined to a domain is refused, as renaming it needs domain credentials.
+  - The task never restarts the machine; run the restart in a later step when restartNeeded is true.
+  - A second run before the restart reports changed=false and restartNeeded=true.

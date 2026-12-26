@@ -1,0 +1,55 @@
+# SPDX-License-Identifier: Apache-2.0
+summary: >-
+  Installs, upgrades or removes Chocolatey packages. The task first reads which packages and versions are
+  installed and runs choco only for those not in the wanted state, then reads the state again to confirm the
+  change took. It can pin packages so a plain choco upgrade leaves them alone, and use one feed or local folder
+  as the source.
+needs: >-
+  A Windows agent running as administrator, with Chocolatey already installed (choco.exe on PATH or in
+  %ChocolateyInstall%\bin); this task never installs Chocolatey itself.
+outputs:
+  changed: true when at least one package was installed, upgraded, removed, or pinned or unpinned (or, with checkOnly, would have been); false otherwise.
+  restartNeeded: true when choco reported that a restart is needed to finish the change; false otherwise.
+examples:
+  - title: Install build tools
+    description: Install two packages and one exact version of a third.
+    yaml: |
+      steps:
+        - task: WinChocolatey@1
+          name: choco
+          inputs:
+            names: |
+              git
+              7zip
+              nodejs-lts=20.11.1
+        - script: echo changed=$(choco.changed) restart=$(choco.restartNeeded)
+  - title: Keep packages up to date from an internal feed
+    description: Upgrade packages to the newest version on one feed and pin them.
+    yaml: |
+      steps:
+        - task: WinChocolatey@1
+          inputs:
+            names: |
+              git
+              dotnet-sdk
+            state: latest
+            source: https://packages.example.com/chocolatey/
+            pin: true
+  - title: Check whether a package would be removed
+    description: Report whether removing a package would change anything, without removing it.
+    yaml: |
+      steps:
+        - task: WinChocolatey@1
+          name: rm
+          inputs:
+            names: googlechrome
+            state: absent
+            checkOnly: true
+        - script: echo would-change=$(rm.changed)
+notes:
+  - A version (id=version) can only be given with the state present.
+  - A pinned package that needs a new version fails the step unless pin is set; pin cannot be used with the state absent.
+  - The source URL must start with https:// and hold no user name or password; set those up with choco source add.
+  - Removing chocolatey itself is refused.
+  - The task never restarts the machine; it warns when a restart is needed.
+  - A second run with the same inputs reports changed=false.

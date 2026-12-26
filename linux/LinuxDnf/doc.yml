@@ -1,0 +1,57 @@
+# SPDX-License-Identifier: Apache-2.0
+summary: >-
+  The package task for Fedora, RHEL and their rebuilds. It asks dnf what is installed and what is available,
+  plans only the installs, upgrades and removals that are needed, and runs dnf once per kind of change. It
+  takes names, versions, globs, provided files, groups, module streams and .rpm files or https URLs. With list
+  it reads instead, and returns installed, available or update packages, or the repositories.
+needs: >-
+  dnf on PATH, dnf 4 or dnf5 (useBackend picks one). Root for any change and for updateCache; checkOnly and
+  list work without root.
+outputs:
+  changed: true when a package was installed, upgraded, downgraded, removed or downloaded (or, with checkOnly, would have been); false otherwise. Refreshing the metadata alone is not a change.
+  results: 'What the step did, as a JSON list of strings such as ["Installed: zsh", "Removed: telnet"]. [] when nothing was needed. Not set by a checkOnly run, nor when the list is over 16 KiB.'
+  resultFile: With list, the path of a JSON file in the job's temporary folder holding the listed packages or repositories. Not set without list.
+  json: With list, the same JSON as resultFile, a list of objects with name, epoch, version, release, arch, repo and yumstate (or repoid, name and state for repos). Left unset when over 16 KiB.
+  count: With list, how many packages or repositories were listed, as a number.
+examples:
+  - title: Install packages
+    description: Installs a web server and a module stream when they are missing.
+    yaml: |
+      steps:
+        - task: LinuxDnf@1
+          name: pkgs
+          inputs:
+            name: |
+              httpd
+              mod_ssl
+              @nodejs:20/common
+            updateCache: true
+        - bash: echo "changed=$(pkgs.changed) results=$RESULTS"
+          env:
+            RESULTS: $(pkgs.results)
+  - title: Security updates only
+    description: Upgrades installed packages that a security advisory marks, and installs nothing new.
+    yaml: |
+      steps:
+        - task: LinuxDnf@1
+          inputs:
+            name: "*"
+            state: latest
+            security: true
+            updateOnly: true
+  - title: List waiting updates
+    description: Reads the available updates and counts them, changing nothing.
+    yaml: |
+      steps:
+        - task: LinuxDnf@1
+          name: upd
+          inputs:
+            list: updates
+        - script: echo "$(upd.count) updates, details in $(upd.resultFile)"
+notes:
+  - list cannot be used with name. name is required unless list, autoremove or updateCache is set.
+  - A plain http URL of an .rpm file is refused, as it would be installed without a signature check.
+  - security, bugfix and updateOnly go with state latest only. best and nobest cannot both be set.
+  - downloadOnly downloads again on every run, so it always reports a change.
+  - The step waits up to lockTimeout seconds (30 by default) while another dnf holds its lock.
+  - A second run with the same inputs reports changed=false, except that state latest picks up new versions.

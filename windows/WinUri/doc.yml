@@ -1,0 +1,64 @@
+# SPDX-License-Identifier: Apache-2.0
+summary: >-
+  Sends one HTTP or HTTPS request from the agent's machine and checks that the status is one of statusCode. It
+  can return the answer as an output (a JSON answer as json and resultFile, other text as content) or save it
+  to a file, written only when it differs. GET, HEAD, OPTIONS and TRACE count as reads; any other method counts
+  as a change and is not sent with checkOnly. Use it to call an API, check a health page or fetch a small file.
+needs: >-
+  A Windows agent that can reach the server, directly or through the proxy given. Basic and digest sign-in, a
+  client certificate (PEM) and a proxy are supported.
+outputs:
+  changed: true when a method other than GET, HEAD, OPTIONS or TRACE was sent, or dest was written (or, with checkOnly, would have been); false otherwise.
+  status: The HTTP status code of the answer, such as 200. Set even when it is not one of statusCode (the step then fails). Empty when nothing was sent.
+  content: With returnContent, the answer's text when it is not JSON, up to 16 KiB. Empty for a JSON answer, a larger answer, or one that is not UTF-8 text.
+  json: With returnContent and a JSON answer, the answer as compact JSON when it is at most 16 KiB after escaping; empty otherwise.
+  resultFile: With returnContent and a JSON answer, the path of a file in the agent's temp folder holding the whole answer. The folder is emptied when the next job starts. Empty otherwise.
+  location: The Location header of the answer, as for a redirect that was not followed. Empty when there is none.
+  elapsed: How long the request took in seconds, with three decimals, such as 0.153.
+examples:
+  - title: Check a health page
+    description: Call a health URL and fail unless it answers 200.
+    yaml: |
+      steps:
+        - task: WinUri@1
+          name: health
+          inputs:
+            url: https://app.example.test/health
+            urlTimeout: 10
+        - script: echo "status=$(health.status) elapsed=$(health.elapsed)"
+  - title: Post JSON to an API and read the answer
+    description: Create a record with a token header and read a field of the JSON answer in a later step.
+    yaml: |
+      steps:
+        - task: WinUri@1
+          name: api
+          inputs:
+            url: https://api.example.com/v1/releases
+            method: POST
+            contentType: application/json
+            body: '{"version": "$(Build.BuildNumber)"}'
+            headers: |
+              Authorization: Bearer $(apiToken)
+            statusCode: 200, 201
+            returnContent: true
+        - powershell: |
+            $answer = Get-Content -Raw '$(api.resultFile)' | ConvertFrom-Json
+            Write-Host ('release id=' + $answer.id)
+  - title: Save a file once
+    description: Download a small file to disk only when it is not there yet.
+    yaml: |
+      steps:
+        - task: WinUri@1
+          name: cfg
+          inputs:
+            url: https://files.example.com/config/app.json
+            dest: C:\apps\web\app.json
+            creates: C:\apps\web\app.json
+            urlUsername: reader
+            urlPassword: $(readerPassword)
+notes:
+  - A status not in statusCode fails the step after status, location and content are set.
+  - checkOnly sends only GET, HEAD, OPTIONS and TRACE; other methods are reported as a change and not sent.
+  - Passwords in the URL, urlPassword and proxyPassword are masked in the log; output variables are not masked.
+  - The whole answer is read into memory; for large downloads use a download task instead.
+  - creates and removes skip the request when a path exists, or does not.

@@ -1,0 +1,56 @@
+# SPDX-License-Identifier: Apache-2.0
+summary: >-
+  Reads one registry key from the 64-bit view, changing nothing. Without name it reports whether the key exists,
+  its subkeys and every value with its type and data. With name it reports one value: whether it exists, its
+  type and its data. Values that may hold a secret give their type and hidden true, never their data.
+needs: >-
+  Nothing beyond the agent. Keys the agent's account may not read fail the step.
+outputs:
+  changed: Always false; this task changes nothing.
+  exists: true when the key exists and, with name, the key has that value; false otherwise.
+  type: >-
+    With name, the value's type, such as REG_SZ, REG_EXPAND_SZ, REG_MULTI_SZ, REG_DWORD, REG_QWORD or REG_BINARY
+    (an unknown type as hex, such as 0x14). Empty without name or when the value does not exist.
+  value: >-
+    With name, the value's data as text: strings as they are, REG_MULTI_SZ items one per line, numbers in
+    decimal, binary data as lower-case hex. Empty without name, when the value does not exist, when it is hidden,
+    or when the text is over 4096 bytes (then read json or resultFile).
+  resultFile: >-
+    The path of a JSON file in the agent's temp folder holding path and exists, and either name, type, value (or
+    hidden) for one value, or properties (each value name with its type and value) and subKeys for the key. The
+    folder is emptied when the next job starts.
+  json: The same JSON as resultFile, set only when it is at most 16 KiB after escaping; empty otherwise.
+examples:
+  - title: Read one value
+    description: Read the installed version of an app from its key.
+    yaml: |
+      steps:
+        - task: WinRegStat@1
+          name: ver
+          inputs:
+            path: HKLM:\SOFTWARE\Example\App
+            name: Version
+        - script: echo "exists=$(ver.exists) type=$(ver.type) value=$(ver.value)"
+  - title: List a key
+    description: Read every value and subkey of a key, and print the JSON file.
+    yaml: |
+      steps:
+        - task: WinRegStat@1
+          name: key
+          inputs:
+            path: HKEY_LOCAL_MACHINE\SOFTWARE\Example
+        - script: type "$(key.resultFile)"
+  - title: Read the default value
+    description: Read the unnamed default value of a key under the current user.
+    yaml: |
+      steps:
+        - task: WinRegStat@1
+          name: def
+          inputs:
+            path: HKCU\Software\Example\Settings
+            name: (Default)
+notes:
+  - A key or value that does not exist is not an error; exists is false.
+  - The hive is HKLM, HKCU, HKCR, HKU or HKCC, with or without a colon, or its long name.
+  - Every value under HKLM\SAM and HKLM\SECURITY, a text or binary value whose name holds password, and DigitalProductId are hidden.
+  - HKCU is the hive of the account the agent runs as.

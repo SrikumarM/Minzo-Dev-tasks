@@ -1,0 +1,41 @@
+# SPDX-License-Identifier: Apache-2.0
+summary: >-
+  Looks at the registry markers that Windows leaves when a restart is pending: component servicing, Windows
+  Update, Server Manager, file renames waiting for the next start, a computer rename, a domain join and a few
+  installer signals. It reports whether any is set, which ones, the file renames and the pending computer name.
+  Pair it with WinReboot in a later step to restart only when needed.
+needs: >-
+  Nothing beyond the agent. A marker the agent's account may not read is listed as unreadable with a warning,
+  and its state is unknown.
+outputs:
+  changed: Always false; this task changes nothing.
+  rebootRequired: true when at least one marker says a restart is pending; false otherwise.
+  reasons: >-
+    The ids of the markers found, as a comma list such as windowsUpdate,pendingFileRename. The ids are
+    componentServicing, componentServicingInProgress, componentServicingPackages, windowsUpdate,
+    windowsUpdatePostReboot, serverManager, domainJoin, updateExe, dvdRebootSignal, pendingFileRename and
+    computerRename. Empty when no restart is pending.
+  resultFile: >-
+    The path of a JSON file in the agent's temp folder holding rebootRequired, reasons (each with id and
+    detail), pendingFileRenames (source and destination, an empty destination deletes), computerName,
+    pendingComputerName and unreadable. The folder is emptied when the next job starts.
+  json: The same JSON as resultFile, set only when it is at most 16 KiB after escaping; empty otherwise.
+examples:
+  - title: See whether a restart is pending
+    description: Log the result and the reasons.
+    yaml: |
+      steps:
+        - task: WinRebootInfo@1
+          name: pending
+        - script: echo "rebootRequired=$(pending.rebootRequired) reasons=$(pending.reasons)"
+  - title: Stop when a restart is pending
+    description: Fail before a deploy when the machine still waits for a restart.
+    yaml: |
+      steps:
+        - task: WinRebootInfo@1
+          name: pending
+        - script: if "$(pending.rebootRequired)"=="true" exit 1
+notes:
+  - The task never restarts the machine; use WinReboot for that.
+  - A computer rename counts only when the active and the pending names differ.
+  - Many file renames can make json larger than 16 KiB; resultFile always holds the full list.

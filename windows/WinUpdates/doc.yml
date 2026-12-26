@@ -1,0 +1,72 @@
+# SPDX-License-Identifier: Apache-2.0
+summary: >-
+  Searches the update server for updates that are not installed, keeps those in the chosen categories that pass
+  the accept and reject lists, and then installs them, only downloads them, or only lists them. Each update in
+  the result shows why it was left out or whether it was downloaded and installed. With reboot true the agent
+  restarts the machine after the job when the installed updates need it.
+needs: >-
+  A Windows agent running as administrator to download or install (searching works without it), with the
+  Windows Update service able to reach its update server. reboot needs agent 1.0.11 or later running as a
+  Windows service with the right to shut down the system.
+outputs:
+  changed: true when updates were downloaded or installed (or, with checkOnly, would have been); false when none were pending.
+  rebootRequired: true when the machine waits for a restart, from these updates or an earlier change; false otherwise.
+  foundCount: The number of updates found that are in the categories and pass the lists, such as 4.
+  installedCount: The number of updates installed, or downloaded with state downloaded, in this run. 0 with checkOnly or searched.
+  failedCount: The number of updates that failed or were no longer offered. Above 0 fails the step.
+  resultFile: >-
+    The path of a JSON file in the agent's temp folder holding rebootRequired, updates (each with id, title, kb,
+    categories, downloaded, installed and failureHResult when it failed) and filteredUpdates (with
+    filteredReasons). The folder is emptied when the next job starts.
+  json: The same JSON as resultFile, set only when it is at most 16 KiB after escaping; empty otherwise.
+examples:
+  - title: Install security updates and restart when needed
+    description: Install the default categories and let the agent restart the machine after the job; check it in a later job.
+    yaml: |
+      jobs:
+        - job: patch
+          pool: windows-servers
+          steps:
+            - task: WinUpdates@1
+              name: updates
+              inputs:
+                skipOptional: true
+                logPath: C:\logs\updates.log
+                reboot: true
+            - script: echo "found=$(updates.foundCount) installed=$(updates.installedCount) failed=$(updates.failedCount)"
+        - job: verify
+          dependsOn: patch
+          pool: windows-servers
+          steps:
+            - script: systeminfo | findstr /b /c:"System Boot Time"
+  - title: List what is on offer
+    description: Search every category and change nothing, to see the categories and titles.
+    yaml: |
+      steps:
+        - task: WinUpdates@1
+          name: search
+          inputs:
+            categoryNames: '*'
+            state: searched
+        - script: type "$(search.resultFile)"
+  - title: Download one cumulative update for later
+    description: Download only updates whose title matches, leaving out preview builds, ready for a later install.
+    yaml: |
+      steps:
+        - task: WinUpdates@1
+          name: dl
+          inputs:
+            categoryNames: |
+              SecurityUpdates
+              UpdateRollups
+            acceptList: Cumulative Update for Windows
+            rejectList: Preview
+            state: downloaded
+            serverSelection: windowsUpdate
+notes:
+  - Accept and reject entries are KB numbers or title patterns in Go regular expression syntax, matched without case; a pattern cannot hold a comma.
+  - An update must be in one of the categories even when the accept list matches it.
+  - When some updates fail the step fails; the machine then restarts only if the step has continueOnError true.
+  - The restart is after the job ends, never during it; put checks of the restarted machine in a later job on the same agent.
+  - checkOnly only searches and writes no log file.
+  - A second run reports changed=false once nothing is pending.

@@ -1,0 +1,62 @@
+# SPDX-License-Identifier: Apache-2.0
+summary: >-
+  Keeps one named volume of the agent's Docker daemon as the step describes it. The step reads the volume with
+  docker volume inspect and compares only the driver, driver options and labels the inputs give; anything the
+  inputs leave out is not compared. A volume that differs is left alone with a warning unless recreate says to
+  remove it and create it again, which deletes its data.
+needs: >-
+  The docker CLI on the agent's PATH and a daemon it can reach: the local one, or the one dockerHost names. The
+  agent's user must be allowed to use that daemon (on Linux, usually root or a member of the docker group).
+outputs:
+  changed: true when the step created, removed or recreated the volume (or, with checkOnly, would have); false otherwise.
+  volume: >-
+    The volume as docker volume inspect shows it, as one line of JSON, with every driver option value and every
+    label that looks like a credential shown as (hidden). Empty when state is absent, and when checkOnly finds no
+    volume yet.
+examples:
+  - title: Create a local volume with labels
+    description: The common case, a named volume for an application's data on the default local driver.
+    yaml: |
+      steps:
+        - task: DockerVolume@1
+          name: data
+          inputs:
+            volumeName: app-data
+            labels: |
+              app=web
+              tier=storage
+  - title: Keep an NFS volume in line with its options
+    description: Recreate the volume when its NFS address or options change, and log what differs.
+    yaml: |
+      steps:
+        - task: DockerVolume@1
+          name: share
+          inputs:
+            volumeName: app-share
+            driver: local
+            driverOptions: |
+              type=nfs
+              o=addr=10.0.0.5,rw
+              device=:/srv/app
+            recreate: options-changed
+            diff: true
+        - bash: echo "$VOLUME"
+          env:
+            VOLUME: $(share.volume)
+  - title: Check whether an old volume would be removed
+    description: A dry run that reports whether the volume is still there, removing nothing.
+    yaml: |
+      steps:
+        - task: DockerVolume@1
+          name: old
+          inputs:
+            volumeName: old-cache
+            state: absent
+            checkOnly: true
+        - script: echo "would remove=$(old.changed)"
+notes:
+  - A second run with the same inputs reports changed=false, except with recreate always, which recreates the volume every time.
+  - Recreating a volume deletes its data. The new volume gets only the driver options and labels given.
+  - A volume that a container uses cannot be removed; the step fails with the docker error.
+  - Option values that look like passwords are masked in the log, but they are on the docker command line while it runs, where other local users can see them. The step warns when that happens.
+  - ssh:// daemon addresses are refused. Use unix://, npipe:// or tcp:// (with tls or validateCerts).

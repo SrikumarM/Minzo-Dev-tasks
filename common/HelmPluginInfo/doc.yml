@@ -1,0 +1,38 @@
+# SPDX-License-Identifier: Apache-2.0
+summary: >-
+  Use it to see which helm plugins the agent's user has, for example to check a plugin and its version before a
+  step that needs it. The step runs helm plugin list and reads its table by the header, so the extra columns of
+  helm 4 do no harm. It never changes anything.
+needs: >-
+  helm on PATH for the agent's user. Runs on Linux and Windows.
+outputs:
+  changed: Always false. The task only reads.
+  count: The number of plugins found, as a number. 0 when none is installed or pluginName matches none.
+  resultFile: >-
+    Path of a JSON file in the job's temp folder with the list of plugins, each with name, version and
+    description. The folder is emptied when the next job starts.
+  json: The same JSON list as resultFile, set when it is at most 16 KiB.
+examples:
+  - title: List every plugin
+    description: The common case, with no input at all.
+    yaml: |
+      steps:
+        - task: HelmPluginInfo@1
+          name: plugins
+        - script: echo "$(plugins.count) helm plugins installed"
+  - title: Check that one plugin is installed
+    description: Name one plugin and fail a later step when it is missing.
+    yaml: |
+      steps:
+        - task: HelmPluginInfo@1
+          name: diff
+          inputs:
+            pluginName: diff
+        - bash: |
+            test "$(diff.count)" = "1" || { echo "the helm diff plugin is missing"; exit 1; }
+            echo '$(diff.json)'
+notes:
+  - A plugin that is not installed does not fail the step. count is 0 and json is an empty list.
+  - pluginName must be letters, digits, _ . or -, at most 100 characters, and matches the name exactly.
+  - The task reads the plugins of the user the agent runs as, not of other users.
+  - checkOnly does not exist here, because the task changes nothing.

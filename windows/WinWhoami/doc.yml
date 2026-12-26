@@ -1,0 +1,39 @@
+# SPDX-License-Identifier: Apache-2.0
+summary: >-
+  Reads the process token of the agent and reports who it runs as: the account and its security id, every group
+  with its attributes, the privileges and whether each is enabled, the account rights, the integrity level,
+  whether it is elevated, and the logon session (type, time, domain, server, UPN). Use it to check that the
+  agent has the rights a later step needs.
+needs: >-
+  Nothing beyond the agent. Account rights are read only by an agent running as administrator; otherwise they
+  are left out.
+outputs:
+  changed: Always false; this task changes nothing.
+  user: The account the agent runs as, as DOMAIN\name, such as NT AUTHORITY\SYSTEM or EXAMPLE\svc-agent.
+  sid: The security id of that account, such as S-1-5-18.
+  integrityLevel: The integrity level of the token, one of untrusted, low, medium, mediumPlus, high, system or protected.
+  elevated: true when the token has administrator rights in effect; false otherwise.
+  logonType: The logon type of the session, such as service, interactive or network. Empty when the session cannot be read.
+  resultFile: >-
+    The path of a JSON file in the agent's temp folder holding account, groups, privileges, rights, label,
+    logonId, tokenType, elevated, elevationType and the logon session facts. The folder is emptied when the next
+    job starts.
+  json: The same JSON as resultFile, set only when it is at most 16 KiB after escaping; empty otherwise.
+examples:
+  - title: Log who the agent runs as
+    description: Print the account and whether it is elevated.
+    yaml: |
+      steps:
+        - task: WinWhoami@1
+          name: me
+        - script: echo "user=$(me.user) sid=$(me.sid) elevated=$(me.elevated) level=$(me.integrityLevel)"
+  - title: Stop when the agent is not elevated
+    description: Fail early, before steps that need administrator rights.
+    yaml: |
+      steps:
+        - task: WinWhoami@1
+          name: me
+        - script: if not "$(me.elevated)"=="true" exit 1
+notes:
+  - The groups list can make json larger than 16 KiB; resultFile always holds all of it.
+  - A logon session that cannot be read is left out with a warning; logonType is then empty.

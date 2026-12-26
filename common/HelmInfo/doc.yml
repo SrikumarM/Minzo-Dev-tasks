@@ -1,0 +1,71 @@
+# SPDX-License-Identifier: Apache-2.0
+summary: >-
+  Use it to check a release before or after a deploy, for example to read its status or revision and decide
+  what a later step does. The step runs helm list for that exact release name in the namespace, takes the
+  newest revision it finds, and then reads its values, manifest, hooks and notes with helm get. It never
+  changes the cluster. The full release goes only into a private result file, because values and manifests
+  often hold passwords.
+needs: >-
+  helm 3 or later on PATH, and a kubeconfig, a kubernetes connection or an API server URL with a token that can
+  read the release in that namespace. Runs on Linux and Windows.
+outputs:
+  changed: Always false. The task only reads.
+  exists: true when the release was found in one of the states looked in; false otherwise.
+  status: The release status, such as deployed or failed. Not set when the release does not exist.
+  revision: The revision number read, as a number. Not set when the release does not exist.
+  resultFile: >-
+    Path of a JSON file in the job's temp folder (mode 0600 on Linux) with the release row plus values, notes,
+    manifest and hooks. When the release does not exist the file holds null. The folder is emptied when the
+    next job starts.
+  json: >-
+    JSON object with name, namespace, revision, updated, status, chart and app_version only, never values or
+    manifests. null when the release does not exist.
+examples:
+  - title: Read the state of a release
+    description: The common case, using a kubernetes connection to the cluster.
+    yaml: |
+      steps:
+        - task: HelmInfo@1
+          name: rel
+          inputs:
+            releaseName: web
+            releaseNamespace: shop
+            connection: my-cluster
+        - bash: |
+            echo "exists=$(rel.exists) status=$(rel.status) revision=$(rel.revision)"
+  - title: Find a failed or superseded release with all values
+    description: Look in more states and keep every rendered value, the chart defaults included, in the result file.
+    yaml: |
+      steps:
+        - task: HelmInfo@1
+          name: rel
+          inputs:
+            releaseName: api
+            releaseNamespace: backend
+            releaseState: |
+              failed
+              superseded
+            getAllValues: true
+            kubeconfig: /srv/kube/config
+            context: staging
+        - script: echo 'chart row $(rel.json), details in $(rel.resultFile)'
+  - title: Read a release over an API server URL and token
+    description: No kubeconfig on the agent; the token comes from a secret variable.
+    yaml: |
+      steps:
+        - task: HelmInfo@1
+          name: rel
+          inputs:
+            releaseName: web
+            releaseNamespace: shop
+            host: https://10.0.0.10:6443
+            apiKey: $(clusterToken)
+            caCert: /srv/kube/ca.pem
+        - bash: test "$(rel.status)" = "deployed"
+notes:
+  - A missing release does not fail the step. exists is false, json is null, and status and revision are not set.
+  - Empty releaseState looks at deployed and failed releases only, as helm list does. Use all to look everywhere.
+  - The result file holds values and manifests in clear text. Do not print it in the log.
+  - Values, notes, manifest and hooks are each cut at 1 MiB, with a warning. Values cut there are stored as an empty object.
+  - releaseName must be a valid release name of at most 53 characters; the namespace a valid namespace name.
+  - checkOnly does not exist here, because the task changes nothing.

@@ -1,0 +1,59 @@
+# SPDX-License-Identifier: Apache-2.0
+summary: >-
+  Turns one IIS authentication method on or off for a website or one of its applications, and for Windows
+  authentication sets the providers, extended protection and kernel mode. The settings are written to
+  applicationHost.config for that site or application, as IIS Manager does for these locked sections. The
+  current values are read first and only those that differ are written, then read back.
+needs: >-
+  A Windows agent running as administrator, also for checkOnly, with IIS installed. Turning a method on needs
+  its IIS role service, such as Web-Windows-Auth for Windows authentication.
+outputs:
+  changed: true when at least one setting changed (or, with checkOnly, would have); false otherwise.
+  enabled: true when the method is on for the site or application after the run; false otherwise.
+examples:
+  - title: Use Windows authentication only
+    description: Turn anonymous access off for an application in two steps and Windows authentication on.
+    yaml: |
+      steps:
+        - task: WinIisAuthentication@1
+          inputs:
+            site: Default Web Site
+            application: intranet
+            authType: AnonymousAuthentication
+            enabled: false
+        - task: WinIisAuthentication@1
+          name: win
+          inputs:
+            site: Default Web Site
+            application: intranet
+            authType: WindowsAuthentication
+            enabled: true
+            providers: Negotiate,NTLM
+            tokenChecking: Allow
+        - script: echo windows-auth=$(win.enabled)
+  - title: Turn basic authentication on
+    description: Turn basic authentication on for a whole website.
+    yaml: |
+      steps:
+        - task: WinIisAuthentication@1
+          inputs:
+            site: api.example.com
+            authType: BasicAuthentication
+            enabled: true
+  - title: Check whether anonymous access is on
+    description: Read the state of anonymous access without changing it.
+    yaml: |
+      steps:
+        - task: WinIisAuthentication@1
+          name: anon
+          inputs:
+            site: Default Web Site
+            authType: AnonymousAuthentication
+            checkOnly: true
+        - script: echo anonymous=$(anon.enabled)
+notes:
+  - providers, tokenChecking and useKernelMode are for WindowsAuthentication only; providers replaces the whole list.
+  - Empty inputs keep their values, so a step with only site and authType changes nothing and reads enabled.
+  - A web.config that sets the same values overrides applicationHost.config; the step then fails and names it.
+  - The website and application must exist.
+  - A second run with the same inputs reports changed=false.

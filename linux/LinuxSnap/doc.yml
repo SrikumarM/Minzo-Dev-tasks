@@ -1,0 +1,43 @@
+# SPDX-License-Identifier: Apache-2.0
+summary: >-
+  Keeps snap packages installed, refreshed or removed. The task lists the installed snaps first, installs only
+  the missing ones, switches snaps that track another channel when one is given, and refreshes installed snaps
+  only with state latest. classic and devmode apply only when a snap is installed.
+needs: >-
+  snapd installed and running, with snap on PATH. Root for any change.
+outputs:
+  changed: true when a snap was installed, removed, refreshed or switched to another channel (or, with checkOnly, would have been); false otherwise.
+examples:
+  - title: Install snaps
+    description: Installs two snaps when they are missing.
+    yaml: |
+      steps:
+        - task: LinuxSnap@1
+          name: snaps
+          inputs:
+            names: |
+              hello-world
+              jq
+        - script: echo "snaps changed=$(snaps.changed)"
+  - title: A classic snap from a channel
+    description: Installs a snap that needs classic confinement, tracking a fixed channel.
+    yaml: |
+      steps:
+        - task: LinuxSnap@1
+          inputs:
+            names: go
+            channel: 1.23/stable
+            classic: true
+  - title: Remove a snap
+    description: Removes a snap nobody uses.
+    yaml: |
+      steps:
+        - task: LinuxSnap@1
+          inputs:
+            names: hello-world
+            state: absent
+notes:
+  - Snap names are lower-case letters, digits and dashes.
+  - classic and devmode cannot both be true, and are used only when a snap is installed.
+  - A channel switches installed snaps that track another channel.
+  - A second run with the same inputs reports changed=false, except that state latest picks up new revisions.

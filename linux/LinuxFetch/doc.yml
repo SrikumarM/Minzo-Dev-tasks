@@ -1,0 +1,50 @@
+# SPDX-License-Identifier: Apache-2.0
+summary: >-
+  Brings a file from the agent's machine, such as a log or a generated report, into the job's artifact staging
+  folder so a later ArtifactPublish@1 step can publish it. The copy is checked against the source's SHA-1, and
+  a copy that already matches is left alone. By default the copy goes under a folder named after the host, so
+  files from several machines do not collide.
+needs: >-
+  Nothing beyond the agent. Root to read a file the agent user cannot read.
+outputs:
+  changed: true when the file was copied (or, with checkOnly, would have been); false when the copy already matched or the file was missing and failOnMissing is false.
+  dest: The absolute path of the copy in the staging folder. Empty when the file was missing.
+  checksum: The SHA-1 of the copy, as 40 hex digits. Empty when there is no copy.
+  remoteChecksum: The SHA-1 of the source file, as 40 hex digits. Empty when the file was missing.
+examples:
+  - title: Fetch a log and publish it
+    description: Copies the app log into the staging folder under the host name, then publishes it.
+    yaml: |
+      steps:
+        - task: LinuxFetch@1
+          name: log
+          inputs:
+            src: /var/log/app/app.log
+            dest: logs
+        - script: echo "copied to $(log.dest), sha1 $(log.checksum)"
+        - publish: $(Build.ArtifactStagingDirectory)/logs
+          artifact: logs
+  - title: Flat copy into a folder
+    description: Puts the file straight into reports/ under its own name.
+    yaml: |
+      steps:
+        - task: LinuxFetch@1
+          inputs:
+            src: /srv/app/out/summary.json
+            dest: reports/
+            flat: true
+  - title: A file that may not be there
+    description: Succeeds with empty outputs when the core dump does not exist.
+    yaml: |
+      steps:
+        - task: LinuxFetch@1
+          inputs:
+            src: /var/crash/app.core
+            dest: crash
+            failOnMissing: false
+notes:
+  - src must be an absolute path to a file. A link is followed, a folder is refused.
+  - The task uploads nothing itself. Publish the staging folder with a later publish step (ArtifactPublish@1).
+  - The staging folder is emptied for every job, so a second run finds the copy only within the same job.
+  - A copy whose SHA-1 differs from the source fails the step, unless validateChecksum is false.
+  - checkOnly copies nothing and still sets the outputs.

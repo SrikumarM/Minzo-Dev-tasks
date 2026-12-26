@@ -1,0 +1,53 @@
+# SPDX-License-Identifier: Apache-2.0
+summary: >-
+  Manages one explicit access entry of a file or folder for one account and type (allow or deny), and can
+  also set the owner and turn inheritance from the parent folder on or off. Accounts are compared by SID, so
+  any way of writing the name matches. The task reads the current access list, works out the wanted one and
+  writes it only when it differs; entries that come from the parent are never edited.
+needs: >-
+  A Windows agent. The agent's account must be allowed to change the access of the path (an administrator,
+  or the owner). Giving ownership to another account needs an agent running as administrator.
+outputs:
+  changed: true when the access list, owner or inheritance changed (or, with checkOnly, would have); false otherwise.
+examples:
+  - title: Let the build account change a folder
+    description: Give one account Modify rights on a folder, its subfolders and files.
+    yaml: |
+      steps:
+        - task: WinAcl@1
+          name: acl
+          inputs:
+            path: C:\apps\web
+            user: .\builder
+            rights: Modify
+            inherit: both
+        - script: echo changed=$(acl.changed)
+  - title: Remove a deny entry
+    description: Remove every explicit deny entry of a group on a folder.
+    yaml: |
+      steps:
+        - task: WinAcl@1
+          inputs:
+            path: C:\apps\web\logs
+            user: BUILTIN\Users
+            type: deny
+            state: absent
+  - title: Check the owner and inheritance
+    description: Report whether making Administrators the owner and stopping inheritance would change anything, without changing it.
+    yaml: |
+      steps:
+        - task: WinAcl@1
+          name: owner
+          inputs:
+            path: C:\apps\web
+            owner: BUILTIN\Administrators
+            inheritance: disableCopy
+            checkOnly: true
+        - script: echo would-change=$(owner.changed)
+notes:
+  - Give at least one of user, owner or inheritance; the step fails when there is nothing to manage.
+  - The state absent takes no rights, inherit or propagation; it removes every explicit entry of the account and type.
+  - A drive or share root is refused, and so is a link or junction unless follow is true.
+  - A file takes only inherit set to none; propagation needs inherit set to containers, objects or both.
+  - A path with no access list at all (open to everyone) is refused rather than replaced.
+  - A second run with the same inputs reports changed=false.

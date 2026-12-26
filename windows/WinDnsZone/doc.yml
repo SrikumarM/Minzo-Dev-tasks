@@ -1,0 +1,56 @@
+# SPDX-License-Identifier: Apache-2.0
+summary: >-
+  Creates, changes or removes one zone on the DNS Server of the agent's own machine, a primary, secondary or
+  stub zone or a conditional forwarder. The zone's current type, storage, dynamic update setting, servers and
+  forwarder timeout are read and only the settings that differ are changed. A secondary or stub zone can become
+  primary and a primary zone secondary; other type changes need the zone removed first.
+needs: >-
+  A Windows Server agent with the DNS Server role and its PowerShell module, running as administrator for a
+  change. Storing a zone in Active Directory needs the server to be a domain controller.
+outputs:
+  changed: true when the zone was created, changed or removed (or, with checkOnly, would have been); false otherwise.
+  zoneType: The zone's type after the run, primary, secondary, stub or forwarder; not set with the state absent.
+  replication: Where the zone is stored after the run, forest, domain, legacy, custom (a directory partition) or none (a zone file); not set with the state absent.
+  dynamicUpdate: The dynamic update setting of a primary zone, secure, none or nonsecureandsecure; empty for other types, not set with the state absent.
+  dnsServers: A comma list of the servers a secondary, stub or forwarder zone uses, in order; empty for a primary zone, not set with the state absent.
+  reverseLookup: true when the zone is a reverse lookup zone, false otherwise; not set with the state absent.
+examples:
+  - title: Create a primary zone in Active Directory
+    description: Create a zone stored for every DNS server in the domain, with secure updates.
+    yaml: |
+      steps:
+        - task: WinDnsZone@1
+          name: zone
+          inputs:
+            name: corp.example.com
+            type: primary
+            replication: domain
+            dynamicUpdate: secure
+        - script: echo type=$(zone.zoneType) stored=$(zone.replication)
+  - title: Forward a partner domain
+    description: Send queries for a partner's domain to its own DNS servers.
+    yaml: |
+      steps:
+        - task: WinDnsZone@1
+          inputs:
+            name: partner.example.test
+            type: forwarder
+            dnsServers: 10.0.5.10,10.0.5.11
+            forwarderTimeout: 5
+  - title: Check removing a zone
+    description: Report whether removing a zone and all its records would change anything.
+    yaml: |
+      steps:
+        - task: WinDnsZone@1
+          name: rm
+          inputs:
+            name: old.example.test
+            state: absent
+            checkOnly: true
+        - script: echo would-change=$(rm.changed)
+notes:
+  - type is needed to create a zone; secondary, stub and forwarder zones also need dnsServers.
+  - The state absent removes the zone with all its records; zones the DNS Server creates itself cannot be removed.
+  - dynamicUpdate is for primary zones only, and secure needs a zone stored in Active Directory.
+  - A secondary zone is always a zone file; directoryPartition replaces replication and is not for secondary zones.
+  - A second run with the same inputs reports changed=false.

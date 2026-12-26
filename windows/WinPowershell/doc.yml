@@ -1,0 +1,80 @@
+# SPDX-License-Identifier: Apache-2.0
+summary: >-
+  Runs a PowerShell script, inline or from a .ps1 file, inside a small wrapper that gives it an $mz object. The
+  script tells the step whether it changed anything ($mz.Changed, true unless set), whether it failed
+  ($mz.Failed) and a result for later steps ($mz.Result); its pipeline output and its error, warning, verbose,
+  debug and information streams are kept apart and returned as outputs. Parameters reach the script's param()
+  block as data, and secret parameters as SecureString or PSCredential values that never touch a command line
+  or a file.
+needs: >-
+  A Windows agent with Windows PowerShell 5.1 (powershell.exe) or PowerShell 7 (pwsh) on PATH, as executable
+  picks. Whatever the script itself needs.
+outputs:
+  changed: The script's $mz.Changed, true unless the script set it to false. true also when the script may have run but returned no result. With checkOnly and a script without the #mz:checkmode line, true, as a real run would run it.
+  failed: true when the script set $mz.Failed or stopped on a terminating error (the step then fails too); false otherwise.
+  result: The script's $mz.Result. A string is given as the text itself; anything else as compact JSON; {} when the script does not set it.
+  output: What the script wrote to the pipeline, as a JSON array.
+  error: The error records of the script, as a JSON array of objects with message, errorId, category and scriptStackTrace.
+  warning: The warning messages, as a JSON array of strings.
+  verbose: The verbose messages, as a JSON array of strings.
+  debug: The debug messages, as a JSON array of strings.
+  information: The information messages (such as Write-Host), as a JSON array of strings.
+  resultFile: The path of a JSON file in the agent's temp folder holding changed, failed, result, output and every stream. The folder is emptied when the next job starts.
+  json: The same JSON as resultFile, set only when it is at most 16 KiB after escaping; empty otherwise.
+examples:
+  - title: Change a setting and report it
+    description: Set a registry value only when it differs, and tell the step whether it changed.
+    yaml: |
+      steps:
+        - task: WinPowershell@1
+          name: tls
+          inputs:
+            parameters: |
+              Value: 1
+            script: |
+              #mz:checkmode
+              param([int]$Value)
+              $key = 'HKLM:\SOFTWARE\Example\App'
+              $cur = (Get-ItemProperty -Path $key -Name Strict -ErrorAction SilentlyContinue).Strict
+              $mz.Changed = $cur -ne $Value
+              if ($mz.Changed -and -not $mz.CheckMode) {
+                New-Item -Path $key -Force | Out-Null
+                Set-ItemProperty -Path $key -Name Strict -Value $Value
+              }
+              $mz.Result = @{ before = $cur; after = $Value }
+        - powershell: Write-Output "changed=$(tls.changed) result=$env:RESULT"
+          env:
+            RESULT: $(tls.result)
+  - title: Run a script file with a credential
+    description: Run a checked-in .ps1 with JSON parameters and a PSCredential built from secret variables, under PowerShell 7.
+    yaml: |
+      steps:
+        - task: WinPowershell@1
+          name: deploy
+          inputs:
+            path: scripts\deploy.ps1
+            executable: pwsh
+            parameters: '{"Site": "web", "Ports": [80, 443]}'
+            sensitiveParameters: |
+              Account:credential=EXAMPLE\deployer:$(deployPassword)
+            errorAction: stop
+  - title: Run once, guarded by a marker file
+    description: Skip the script when a marker file exists, so it runs only the first time.
+    yaml: |
+      steps:
+        - task: WinPowershell@1
+          name: setup
+          inputs:
+            creates: C:\apps\web\setup.done
+            script: |
+              & C:\apps\web\setup.exe /quiet
+              New-Item -ItemType File -Path C:\apps\web\setup.done | Out-Null
+              Write-Warning 'setup ran'
+        - script: echo "warnings=$(setup.warning)"
+notes:
+  - Give script or path, not both.
+  - checkOnly runs only a script with a line that is exactly #mz:checkmode, with $mz.CheckMode and $WhatIfPreference set; any other script is skipped and reported as a change.
+  - Values of sensitiveParameters are masked in the log before the script starts. Output variables are not masked, so do not put secrets in $mz.Result.
+  - result, output and the streams share 8 KiB of outputs, in that order; what does not fit is left out and is only in resultFile.
+  - The step fails when the script sets $mz.Failed, stops on a terminating error (any error with errorAction stop), or PowerShell ends without a result.
+  - creates and removes skip the script when a matching path exists, or none does; changed is then false.

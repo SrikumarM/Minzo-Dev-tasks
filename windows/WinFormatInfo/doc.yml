@@ -1,0 +1,43 @@
+# SPDX-License-Identifier: Apache-2.0
+summary: >-
+  Lists the volumes of the agent's machine, all of them or one picked by drive letter, volume path or label,
+  with their file system, label, allocation unit size, size and free space as Get-Volume shows them. Use it
+  before WinFormat to find the volume to format, or to check free space. It changes nothing.
+needs: >-
+  A Windows agent with Windows PowerShell and the Storage module.
+outputs:
+  changed: Always false; this task changes nothing.
+  exists: true when at least one volume matched; false otherwise.
+  count: The number of volumes listed, as a number.
+  resultFile: The path of a JSON file with the full result, readable by later steps of the same job only.
+  json: The full result as JSON, an object with a volumes list (driveLetter, path, fileSystemLabel, fileSystem, fileSystemType, allocationUnitSize, size and sizeRemaining in bytes, driveType, healthStatus, operationalStatus, dedupMode); not set when it is over 16 KiB, then read resultFile.
+examples:
+  - title: Read one drive
+    description: Read volume E and use whether it exists in a later step.
+    yaml: |
+      steps:
+        - task: WinFormatInfo@1
+          name: vol
+          inputs:
+            driveLetter: E
+        - script: echo exists=$(vol.exists)
+  - title: List every volume
+    description: List all volumes and print the result file.
+    yaml: |
+      steps:
+        - task: WinFormatInfo@1
+          name: vols
+        - script: type "$(vols.resultFile)"
+  - title: Find volumes by label
+    description: Count the volumes labelled Data.
+    yaml: |
+      steps:
+        - task: WinFormatInfo@1
+          name: data
+          inputs:
+            label: Data
+        - script: echo volumes=$(data.count)
+notes:
+  - Give at most one of driveLetter, path and label; with none, every volume is listed.
+  - A label can match several volumes; it matches without case.
+  - resultFile is removed when the next job starts.

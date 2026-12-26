@@ -1,0 +1,55 @@
+# SPDX-License-Identifier: Apache-2.0
+summary: >-
+  Keeps one SMB file share as the step describes it. A missing share is created for the folder; an existing one
+  has only its description, caching, encryption, access-based enumeration and access entries changed where they
+  differ. With ruleAction set each access list given holds exactly its accounts; with add the accounts are
+  only granted or denied. These are share permissions; the folder's own NTFS permissions are not touched.
+needs: >-
+  A Windows agent running as administrator, with the SMB share commands of Windows (Windows Server 2012 and
+  later or Windows 8 and later). The folder must exist.
+outputs:
+  changed: true when the share was created, changed, recreated or removed (or, with checkOnly, would have been); false otherwise.
+examples:
+  - title: Share a build folder
+    description: Create a hidden share that administrators can change and a build group can read.
+    yaml: |
+      steps:
+        - task: WinShare@1
+          name: share
+          inputs:
+            name: Builds$
+            path: C:\shares\builds
+            description: Build drops
+            fullAccess: BUILTIN\Administrators
+            readAccess: |
+              EXAMPLE\build-readers
+              EXAMPLE\testers
+            list: false
+        - script: echo "changed=$(share.changed)"
+  - title: Add an account without removing others
+    description: Grant change access to one more account and leave every other entry as it is.
+    yaml: |
+      steps:
+        - task: WinShare@1
+          name: grant
+          inputs:
+            name: Builds$
+            path: C:\shares\builds
+            changeAccess: EXAMPLE\deployer
+            ruleAction: add
+  - title: Remove a share, checked first
+    description: Report whether the share would be removed; the folder and files always stay.
+    yaml: |
+      steps:
+        - task: WinShare@1
+          name: drop
+          inputs:
+            name: OldDrops
+            state: absent
+            checkOnly: true
+notes:
+  - An account can be in one access list only, and not in both an access list and denyAccess.
+  - A share that exists for another folder fails the step unless force is true, which removes it and creates it again with only the access given.
+  - Windows administrative shares such as C$ and ADMIN$ are read but never changed or removed.
+  - When shares of the same name exist in several scopes, such as on a cluster, give scopeName.
+  - A second run with the same inputs reports changed=false.

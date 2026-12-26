@@ -1,0 +1,61 @@
+# SPDX-License-Identifier: Apache-2.0
+summary: >-
+  Reads facts about one file, folder, link or junction and sets each as an output, changing nothing: whether it
+  exists, its type, size, times, attributes, owner, the target of a link, the file and product version of an
+  .exe or .dll, and on request a checksum. A link is described itself unless follow is true. Use it to check an
+  install or to wait on a later condition.
+needs: >-
+  Nothing beyond the agent. The agent's account must be able to read the path; an owner it cannot read is left
+  empty with a warning.
+outputs:
+  changed: Always false; this task changes nothing.
+  exists: true when the path exists; false when it does not (and failIfMissing is false).
+  type: file, directory or link (a symbolic link or junction). Empty when the path does not exist.
+  size: >-
+    The size in bytes. Set for a file; for a folder only with getSize true (the total of every file under it);
+    never with getSize false. Empty otherwise.
+  lastWriteTime: The last write time in UTC, as 2026-12-25T13:45:00Z. Empty when the path does not exist.
+  creationTime: The creation time in UTC, in the same form. Empty when the path does not exist.
+  attributes: The Windows attributes as a comma list, such as Archive,ReadOnly or Directory,Hidden,System; unknown bits as one hex number at the end.
+  owner: The owner account, such as BUILTIN\Administrators. Empty when it cannot be read.
+  linkTarget: The path a link or junction points to. Empty for anything else.
+  fileVersion: The file version of an .exe or .dll, such as 10.0.20348.1. Empty for other files, or when the file has none or is only in the cloud.
+  productVersion: The product version of an .exe or .dll. Empty in the same cases as fileVersion.
+  checksum: The checksum asked for, in lower-case hex. Empty with checksum none, for a folder, or for a link to no file.
+examples:
+  - title: Check the version of an installed program
+    description: Read the file version of an executable.
+    yaml: |
+      steps:
+        - task: WinStat@1
+          name: app
+          inputs:
+            path: C:\apps\web\web.exe
+            failIfMissing: true
+        - script: echo "version=$(app.fileVersion) size=$(app.size) modified=$(app.lastWriteTime)"
+  - title: Checksum a download
+    description: Get the SHA-256 of a large file, allowing up to 4 GiB.
+    yaml: |
+      steps:
+        - task: WinStat@1
+          name: iso
+          inputs:
+            path: D:\downloads\image.iso
+            checksum: sha256
+            maxSize: 4294967296
+        - script: echo "sha256=$(iso.checksum)"
+  - title: Size of a folder behind a junction
+    description: Follow a junction and add up the size of the folder it leads to.
+    yaml: |
+      steps:
+        - task: WinStat@1
+          name: data
+          inputs:
+            path: C:\apps\data
+            follow: true
+            getSize: true
+notes:
+  - A missing path only sets exists to false, unless failIfMissing is true.
+  - A checksum reads the whole file; a file larger than maxSize (1 GiB by default) fails the step.
+  - getSize true on a large folder can take a while; links inside it are not followed.
+  - A cloud-only placeholder file has no version read, so it is not downloaded for that.

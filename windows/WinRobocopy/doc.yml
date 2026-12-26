@@ -1,0 +1,54 @@
+# SPDX-License-Identifier: Apache-2.0
+summary: >-
+  Copies a folder with robocopy.exe, which skips files whose size and time already match. Copy mode adds new
+  files and updates changed ones and keeps the rest; mirror mode also deletes from the destination what the
+  source does not have. The task reads robocopy's exit code and summary to tell whether anything was copied or
+  deleted, and refuses destinations that could harm the source or the system.
+needs: >-
+  A Windows agent with robocopy.exe (part of Windows), read access to the source and write access to the
+  destination.
+outputs:
+  changed: true when files or folders were copied, or with mirror deleted (or, with checkOnly, would have been); false otherwise. Extra files kept in copy mode do not count.
+examples:
+  - title: Copy build output to a site folder
+    description: Add and update files, keep everything else in the destination, and skip debug files.
+    yaml: |
+      steps:
+        - task: WinRobocopy@1
+          name: copy
+          inputs:
+            source: C:\build\out
+            destination: C:\apps\web
+            excludeFiles: '*.pdb'
+            excludeDirs: obj
+        - script: echo "changed=$(copy.changed)"
+  - title: Mirror a share with several threads
+    description: Make the destination match the source exactly, deleting what the source does not have.
+    yaml: |
+      steps:
+        - task: WinRobocopy@1
+          name: mirror
+          inputs:
+            source: \\files.example.test\releases\web
+            destination: D:\sites\web
+            mode: mirror
+            multithread: 16
+            retries: 3
+            wait: 5
+  - title: See what a mirror would delete
+    description: List what would be copied or deleted, changing nothing.
+    yaml: |
+      steps:
+        - task: WinRobocopy@1
+          name: plan
+          inputs:
+            source: C:\build\out
+            destination: C:\apps\web
+            mode: mirror
+            checkOnly: true
+notes:
+  - Mirror deletes the files and folders in the destination that the source does not have; use it only on a folder this task owns.
+  - The destination cannot be the source, inside it, hold it, be a drive or share root, or be in the Windows folder.
+  - Mirror always includes subfolders; mirror with recurse false fails.
+  - Robocopy exit codes of 8 and up fail the step. Names that are a file on one side and a folder on the other are left alone with a warning.
+  - A second run with the same inputs reports changed=false.

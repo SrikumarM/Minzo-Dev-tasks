@@ -1,0 +1,45 @@
+# SPDX-License-Identifier: Apache-2.0
+summary: >-
+  Reads the TCP and UDP tables of the machine, IPv4 and IPv6, and reports each entry with its protocol, local
+  address, port, TCP state, owning process id and name, the process's account and its start time. By default
+  only listening TCP ports are reported; tcpFilter picks other states. Every UDP port is always reported.
+  Use it to check that a service is listening before a later step talks to it.
+needs: >-
+  A Windows agent. Without administrator rights the account and start time of other accounts' processes are
+  left empty; the ports themselves are still listed.
+outputs:
+  changed: Always false; this task changes nothing.
+  tcpCount: The number of TCP entries reported, such as 12.
+  udpCount: The number of UDP entries reported, such as 8.
+  tcpPorts: The TCP port numbers reported, sorted and without repeats, as a comma list such as 80,135,443,445. Empty when there are none, or when the list is over 2048 characters (then read json or resultFile).
+  resultFile: The path of a JSON file in the agent's temp folder holding {"tcpListen":[...],"udpListen":[...]}, one object per entry with protocol, address, port, state (TCP only), pid, name, user and stime. The folder is emptied when the next job starts.
+  json: The same JSON as resultFile, set only when it is at most 16 KiB after escaping; empty otherwise.
+examples:
+  - title: List the listening ports
+    description: See which TCP ports listen and which UDP ports are open.
+    yaml: |
+      steps:
+        - task: WinListenPortsFacts@1
+          name: ports
+        - script: echo "$(ports.tcpCount) TCP, $(ports.udpCount) UDP, TCP ports $(ports.tcpPorts)"
+  - title: Established connections with ISO start times
+    description: Report open connections as well as listeners, with the process start time as year-month-day and time.
+    yaml: |
+      steps:
+        - task: WinListenPortsFacts@1
+          name: conns
+          inputs:
+            tcpFilter: Listen,Established
+            dateFormat: '%F %T'
+  - title: Check that a web server listens on 443
+    description: Fail the job when port 443 is not in the list.
+    yaml: |
+      steps:
+        - task: WinListenPortsFacts@1
+          name: web
+        - script: echo ,$(web.tcpPorts), | findstr /c:",443," || exit 1
+notes:
+  - tcpFilter takes state names separated by commas; an unknown name fails the step.
+  - Start times are in the agent's local time and use the % codes of dateFormat; other text is kept as it is.
+  - On a busy server json can pass 16 KiB and be left empty; read resultFile then.
+  - Every TCP entry is listed, so one port can appear more than once (one per address or state).

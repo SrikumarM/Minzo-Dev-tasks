@@ -1,0 +1,46 @@
+# SPDX-License-Identifier: Apache-2.0
+summary: >-
+  Puts a repository signing key where apt trusts it, or takes it out. The key can come from an https URL, the
+  key text itself, a file on the machine or a key server. When an id is given and the key is already in the
+  keyring, nothing is fetched; a fetched key that does not hold that id fails the step and changes nothing.
+needs: >-
+  gpg on PATH (the gpg package), and gpg's dirmngr for a key server. Root for any change.
+outputs:
+  changed: true when a key was added or removed (or, with checkOnly, would have been); false otherwise.
+  fingerprint: The full fingerprints of the keys the step added, found or removed, as a comma list. Empty when there were none.
+  keyring: The keyring files that hold those keys, or held the removed ones, as a comma list of absolute paths. Empty when there were none.
+examples:
+  - title: Add a key from an https URL
+    description: Downloads the key into its own keyring file and checks that it holds the expected id.
+    yaml: |
+      steps:
+        - task: LinuxAptKey@1
+          name: key
+          inputs:
+            id: "0x9DC858229FC7DD38854AE2D88D81803C0EBFCD88"
+            url: https://repo.example.com/apt/gpg.asc
+            keyring: /etc/apt/keyrings/example.gpg
+        - script: echo "key $(key.fingerprint) is in $(key.keyring)"
+  - title: Add a key from a key server
+    description: Looks the id up on a key server when the key is not already trusted.
+    yaml: |
+      steps:
+        - task: LinuxAptKey@1
+          inputs:
+            id: "0EBFCD88"
+            keyserver: hkps://keys.openpgp.org
+  - title: Remove an old key
+    description: Removes the key from every trusted keyring; a keyring file left with no keys is deleted.
+    yaml: |
+      steps:
+        - task: LinuxAptKey@1
+          inputs:
+            id: "0EBFCD88"
+            state: absent
+notes:
+  - Give only one of url, data, file and keyserver. State present needs one of them.
+  - id is required with keyserver and with state absent.
+  - The URL must be https, and a redirect must stay on https.
+  - With no keyring the key goes to /etc/apt/trusted.gpg.d/<key id>.gpg, which every apt source trusts. Prefer a keyring named by signed-by.
+  - checkOnly still downloads from the URL or key server to learn the key, but writes nothing.
+  - A second run with the same inputs reports changed=false.

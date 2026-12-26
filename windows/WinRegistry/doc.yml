@@ -1,0 +1,57 @@
+# SPDX-License-Identifier: Apache-2.0
+summary: >-
+  Keeps one registry key or value as the step describes it. With present and a name, the key is created when
+  missing and the value is written when its type or data differs; without a name only the key is made. With
+  absent, the named value is deleted, or without a name the key itself (or only its default value when
+  deleteKey is false). The task can also work inside an offline hive file, such as the default user profile,
+  which it loads for the step and unloads at the end.
+needs: >-
+  A Windows agent. Keys under HKLM and other machine-wide places need an agent running as administrator, and so
+  does the hive input. HKCU is the hive of the account the agent runs as.
+outputs:
+  changed: true when a key or value was created, set or deleted (or, with checkOnly, would have been); false otherwise.
+examples:
+  - title: Set a DWORD value
+    description: Turn on a setting of an app for the whole machine.
+    yaml: |
+      steps:
+        - task: WinRegistry@1
+          name: reg
+          inputs:
+            path: HKLM:\SOFTWARE\Example\App
+            name: EnableLogging
+            type: dword
+            data: '1'
+        - script: echo "changed=$(reg.changed)"
+  - title: Set a value for new users in the default profile
+    description: Load the default user hive and write a multi-string value that every new profile starts with.
+    yaml: |
+      steps:
+        - task: WinRegistry@1
+          name: defaults
+          inputs:
+            hive: C:\Users\Default\NTUSER.DAT
+            path: HKLM:\MinzoHive\Software\Example\App
+            name: Servers
+            type: multistring
+            data: |
+              app1.example.test
+              app2.example.test
+  - title: Delete a key and its subkeys from the 32-bit view
+    description: Remove an old app's key under WOW6432Node, checking first.
+    yaml: |
+      steps:
+        - task: WinRegistry@1
+          name: cleanup
+          inputs:
+            path: HKLM:\SOFTWARE\OldApp
+            state: absent
+            deleteKeyRecursive: true
+            view: "32"
+            checkOnly: true
+notes:
+  - Data is compared exactly; a value of another type, or the same data as another type, is set again.
+  - A dword or qword takes a decimal number or 0x hex; binary takes hex bytes such as 01 a2 ff or 01,a2,ff; a multistring takes one item per line.
+  - A key with subkeys is deleted only with deleteKeyRecursive true; otherwise the step fails and keeps it.
+  - With hive, the path must start with HKLM:\MinzoHive. A hive in use, such as a signed-in user's profile, cannot be loaded.
+  - A second run with the same inputs reports changed=false.

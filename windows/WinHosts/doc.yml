@@ -1,0 +1,48 @@
+# SPDX-License-Identifier: Apache-2.0
+summary: >-
+  Makes sure a host name, and its aliases, maps to an IP address in the Windows hosts file, or is gone from it.
+  Comments, blank lines and the other entries are kept as they are. By default the name is also taken off the
+  lines of every other address, so it maps to this address only; add mode keeps those lines. The file is
+  written only when its content changes.
+needs: >-
+  A Windows agent running as administrator to change the machine's hosts file.
+outputs:
+  changed: true when the hosts file changed (or, with checkOnly, would have); false otherwise.
+examples:
+  - title: Map a name to a test server
+    description: Point a host name and an alias at one address only.
+    yaml: |
+      steps:
+        - task: WinHosts@1
+          name: hosts
+          inputs:
+            hostname: app.example.test
+            ip: 10.0.0.5
+            aliases: api.example.test
+        - script: echo changed=$(hosts.changed)
+  - title: Add an IPv6 address too
+    description: Map the same name to an IPv6 address as well, keeping its IPv4 line.
+    yaml: |
+      steps:
+        - task: WinHosts@1
+          inputs:
+            hostname: app.example.test
+            ip: fd00::5
+            mode: add
+  - title: Check removing a name
+    description: Report whether removing a name from every line would change the file.
+    yaml: |
+      steps:
+        - task: WinHosts@1
+          name: rm
+          inputs:
+            hostname: old.example.test
+            state: absent
+            checkOnly: true
+        - script: echo would-change=$(rm.changed)
+notes:
+  - ip is required with the state present; with absent and ip empty, the name is removed from every line.
+  - The set mode removes the name from every other address, IPv4 and IPv6 alike, so setting localhost to 127.0.0.1 removes it from ::1.
+  - A file in UTF-16 or binary is refused and left as it is.
+  - file names another hosts file by absolute path; it is not expanded.
+  - A second run with the same inputs reports changed=false.

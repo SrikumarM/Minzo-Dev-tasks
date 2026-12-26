@@ -1,0 +1,44 @@
+# SPDX-License-Identifier: Apache-2.0
+summary: >-
+  Loads or unloads a kernel module now and, when asked, keeps the boot files that load it at every start with
+  its options. The loaded modules are read from /proc first, so a module already loaded is left alone, and the
+  boot files are written only when they differ.
+needs: >-
+  modprobe on PATH (the kmod package), /proc mounted, and root for any change.
+outputs:
+  changed: true when the module was loaded or unloaded, or a boot file was written or removed (or, with checkOnly, would have been); false otherwise.
+examples:
+  - title: Load a module for container networking
+    description: Loads br_netfilter now and at every boot.
+    yaml: |
+      steps:
+        - task: LinuxModprobe@1
+          name: mod
+          inputs:
+            name: br_netfilter
+            persistent: present
+        - script: echo "module changed=$(mod.changed)"
+  - title: Load with options
+    description: Loads a module with options and writes them to its modprobe.d file.
+    yaml: |
+      steps:
+        - task: LinuxModprobe@1
+          inputs:
+            name: nf_conntrack
+            params: hashsize=262144
+            persistent: present
+  - title: Unload and stop loading at boot
+    description: Unloads a module and removes its boot files.
+    yaml: |
+      steps:
+        - task: LinuxModprobe@1
+          inputs:
+            name: floppy
+            state: absent
+            persistent: absent
+notes:
+  - A module that is already loaded is not loaded again to apply new params. The params still reach the boot file.
+  - params cannot be used with state absent.
+  - A module built into the kernel counts as loaded and cannot be unloaded.
+  - persistent disabled, the default, touches no boot file.
+  - A second run with the same inputs reports changed=false.

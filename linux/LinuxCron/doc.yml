@@ -1,0 +1,55 @@
+# SPDX-License-Identifier: Apache-2.0
+summary: >-
+  Keeps one scheduled job or one cron variable, found by its name, in a user's crontab or in a file under
+  /etc/cron.d. The name is written as a comment line above the entry, so the task finds its own entry again
+  and changes it only when the schedule, command or disabled state differs. Entries it does not own are kept.
+needs: >-
+  crontab on PATH (the cron package on Debian and Ubuntu, cronie on Fedora and RHEL). Root, as crontabs and
+  /etc/cron.d can only be changed by root; checkOnly also needs root to read another user's crontab.
+outputs:
+  changed: true when the entry was added, changed or removed (or, with checkOnly, would have been); false otherwise.
+  backupFile: The path of the copy of the old entries made in this step. Empty when backup is false or nothing changed.
+examples:
+  - title: Nightly cleanup job
+    description: Runs a script at 02:30 every night as the app user, from a file in /etc/cron.d.
+    yaml: |
+      steps:
+        - task: LinuxCron@1
+          name: cron
+          inputs:
+            name: app cleanup
+            job: /srv/app/bin/cleanup --days 14
+            minute: "30"
+            hour: "2"
+            user: app
+            cronFile: app
+            backup: true
+        - script: echo "cron changed=$(cron.changed) backup=$(cron.backupFile)"
+  - title: Mail address for every job
+    description: Sets the MAILTO variable at the top of root's crontab.
+    yaml: |
+      steps:
+        - task: LinuxCron@1
+          inputs:
+            name: MAILTO
+            job: ops@example.com
+            env: true
+  - title: Pause a job, then remove another
+    description: Keeps one job as a comment, and removes an old one with its comment line.
+    yaml: |
+      steps:
+        - task: LinuxCron@1
+          inputs:
+            name: report mail
+            job: /srv/app/bin/report
+            special: daily
+            disabled: true
+        - task: LinuxCron@1
+          inputs:
+            name: old sync
+            state: absent
+notes:
+  - job is required with state present. With env it is the variable's value.
+  - special cannot go with the five time fields. insertAfter and insertBefore need env.
+  - Cron reads % in a command as a line break. Write \% for a percent sign.
+  - A second run with the same inputs reports changed=false.

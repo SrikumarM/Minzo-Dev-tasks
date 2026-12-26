@@ -1,0 +1,61 @@
+# SPDX-License-Identifier: Apache-2.0
+summary: >-
+  Runs one program inside a running container with docker exec and keeps its exit code, stdout and stderr as
+  outputs. No shell runs the command, so pipes, redirects and $(...) reach the program as plain text; run sh -c
+  yourself when you need a shell. The task cannot know what the command does, so a real run always reports a
+  change.
+needs: >-
+  The docker CLI on PATH, and an agent user that may use the Docker daemon, or a daemon reachable through
+  dockerHost. The container must be running and hold the program. Runs on Linux and Windows agents.
+outputs:
+  changed: true whenever the command ran (or, with checkOnly, would have run).
+  rc: The command's exit code as a number, such as 0. Not set with detach true; 0 in a check-only run, where nothing runs.
+  stdout: What the command wrote to standard output, at most 16 KiB (the whole of it is in the log). Without trailing line breaks unless stripEmptyEnds is false. Not set with detach true.
+  stderr: What the command wrote to standard error, as stdout. Empty with tty true, where both streams come back in stdout.
+examples:
+  - title: Run a program with arguments
+    description: The common case, each argument on its own line, with a secret passed as an environment variable.
+    yaml: |
+      steps:
+        - task: DockerContainerExec@1
+          name: migrate
+          inputs:
+            container: app
+            argv: |
+              /app/bin/migrate
+              --target
+              latest
+            chdir: /app
+            user: app
+            env: |
+              DB_PASSWORD=$(dbPassword)
+  - title: Read what a command prints
+    description: Give the command on one line and use its output in a later step.
+    yaml: |
+      steps:
+        - task: DockerContainerExec@1
+          name: ver
+          inputs:
+            container: web
+            command: nginx -v
+        - bash: echo "rc $(ver.rc), version $VERSION"
+          env:
+            VERSION: $(ver.stderr)
+  - title: Feed a script on standard input
+    description: Run a shell yourself and give it the script on stdin.
+    yaml: |
+      steps:
+        - task: DockerContainerExec@1
+          name: seed
+          inputs:
+            container: db
+            command: sh -s
+            stdin: |
+              echo "seeding"
+              /usr/local/bin/seed --once
+notes:
+  - An exit code other than 0 fails the step. The rc, stdout and stderr outputs are still set first.
+  - Env values go to docker in a private temporary file, never on its command line. Values of 4 or more characters are masked in the log, but the stdout and stderr outputs keep what the command printed.
+  - stdin cannot be used with detach or with tty. With detach true the step returns at once and sets no rc, stdout or stderr.
+  - Give argv or command, not both. A program name that starts with - is refused.
+  - checkOnly runs nothing and reports changed=true.

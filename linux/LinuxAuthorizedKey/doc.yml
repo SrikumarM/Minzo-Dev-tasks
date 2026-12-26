@@ -1,0 +1,48 @@
+# SPDX-License-Identifier: Apache-2.0
+summary: >-
+  Grants or takes away SSH access for a local user by keeping their authorized_keys file. Keys are matched by
+  their type and key text, so a different comment never counts as a new key. With exclusive the file ends up
+  holding exactly the given keys, and manageDir creates the .ssh folder with mode 0700 and the user as owner.
+needs: >-
+  The user must exist in /etc/passwd. Root to change another user's keys; an agent running as that user can
+  change its own file. checkOnly needs no root.
+outputs:
+  changed: true when the file or its folder was created or changed (or, with checkOnly, would have been); false otherwise.
+examples:
+  - title: Let a deploy key in
+    description: Adds one key to the deploy user's file, creating .ssh when it is missing.
+    yaml: |
+      steps:
+        - task: LinuxAuthorizedKey@1
+          name: access
+          inputs:
+            user: deploy
+            keys: ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIExampleKeyTextOnly ci@build.example.test
+        - script: echo "key list changed=$(access.changed)"
+  - title: Keep only these keys, from one network
+    description: Replaces every other line, and writes the same options before each key.
+    yaml: |
+      steps:
+        - task: LinuxAuthorizedKey@1
+          inputs:
+            user: backup
+            keys: |
+              ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIExampleKeyOne ops1@admin.example.test
+              ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIExampleKeyTwo ops2@admin.example.test
+            keyOptions: from="10.0.0.0/8",no-pty
+            exclusive: true
+  - title: Remove a key that left
+    description: Takes one key out of the file, whatever its comment.
+    yaml: |
+      steps:
+        - task: LinuxAuthorizedKey@1
+          inputs:
+            user: deploy
+            keys: ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIExampleOldKey old@laptop
+            state: absent
+notes:
+  - Keys are compared by type and key text only. The comment does not count.
+  - An empty keyOptions keeps the options a key already has.
+  - path must be an absolute file path without .. parts. Empty means .ssh/authorized_keys in the user's home.
+  - manageDir acts only on a folder inside the user's home.
+  - A second run with the same inputs reports changed=false.

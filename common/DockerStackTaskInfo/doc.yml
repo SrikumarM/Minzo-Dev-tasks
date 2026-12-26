@@ -1,0 +1,41 @@
+# SPDX-License-Identifier: Apache-2.0
+summary: >-
+  Reads the tasks (the containers swarm runs) of one stack with docker stack ps and changes nothing. Each
+  task comes with its node, image, desired and current state and error, so a later step can check a rollout
+  or find a failing container.
+needs: >-
+  The docker CLI on PATH, and an agent user that may use the Docker daemon. The daemon must be a swarm
+  manager. A remote daemon must be a tcp:// address; ssh:// hosts are refused. Runs on Linux and Windows.
+outputs:
+  changed: Always false. The task only reads.
+  exists: true when the stack has tasks; false when it has none or does not exist.
+  count: The number of tasks in the list, as a number. 0 when exists is false.
+  resultFile: The path of a JSON file in the job's temp folder with the same list as json, readable by later steps of the same job. Always set when the step passes.
+  json: A JSON list with one object per task as docker stack ps gives it, with ID, Name, Image, Node, DesiredState, CurrentState, Error and Ports. Not set when the list is over 16 KiB; then read resultFile.
+examples:
+  - title: List the tasks of a stack
+    description: The common case, after a deploy.
+    yaml: |
+      steps:
+        - task: DockerStackTaskInfo@1
+          name: tasks
+          inputs:
+            name: web
+        - script: echo "$(tasks.count) tasks"
+        - bash: cat "$(tasks.resultFile)"
+  - title: Fail when a stack has no tasks
+    description: Read the exists output in a later step.
+    yaml: |
+      steps:
+        - task: DockerStackTaskInfo@1
+          name: api
+          inputs:
+            name: api
+            dockerHost: tcp://10.0.0.10:2376
+            validateCerts: true
+            caPath: /srv/certs/ca.pem
+        - bash: test "$(api.exists)" = "true"
+notes:
+  - checkOnly makes no difference, because the task changes nothing.
+  - The list also holds earlier tasks that swarm shut down or replaced, as docker stack ps shows them, so count can be higher than the replica count.
+  - A stack name that does not exist is not an error; exists is then false.

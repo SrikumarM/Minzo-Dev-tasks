@@ -1,0 +1,47 @@
+# SPDX-License-Identifier: Apache-2.0
+summary: >-
+  Lists the Windows capabilities (features on demand) of the agent's machine, all of them or those matching
+  names and wildcards, with each one's state. When at most 25 match, it also reads their display names,
+  descriptions and download and install sizes. It changes nothing.
+needs: >-
+  A Windows agent running as administrator, as DISM needs it also to read.
+outputs:
+  changed: Always false; this task changes nothing.
+  exists: true when at least one capability matched; false otherwise.
+  count: The number of capabilities that matched, as a number.
+  resultFile: The path of a JSON file with the full result, readable by later steps of the same job only.
+  json: The full result as JSON, an object with exists and a capabilities list (name, state, displayName, description, downloadSize, installSize in bytes); not set when it is over 16 KiB, then read resultFile.
+examples:
+  - title: Is the OpenSSH server installed
+    description: Read the state of the OpenSSH capabilities.
+    yaml: |
+      steps:
+        - task: WinCapabilityInfo@1
+          name: caps
+          inputs:
+            name: OpenSSH.*
+        - script: echo found=$(caps.count)
+  - title: List every capability into a file
+    description: List all capabilities, offline only, and print the result file in a later step.
+    yaml: |
+      steps:
+        - task: WinCapabilityInfo@1
+          name: all
+          inputs:
+            disableWindowsUpdate: true
+        - script: type "$(all.resultFile)"
+  - title: Include an offline image
+    description: List the RSAT capabilities that a mounted image also offers.
+    yaml: |
+      steps:
+        - task: WinCapabilityInfo@1
+          name: rsat
+          inputs:
+            name: Rsat.*
+            source: D:\LanguagesAndOptionalFeatures
+        - script: echo exists=$(rsat.exists)
+notes:
+  - Names match without case; * is any text and ? one character.
+  - Over 25 matches, only names and states are read.
+  - logLevel 3 is not offered for reading; level 2 is used with a warning.
+  - resultFile is removed when the next job starts, so read it in the same job.

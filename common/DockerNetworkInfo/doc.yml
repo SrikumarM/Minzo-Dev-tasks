@@ -1,0 +1,55 @@
+# SPDX-License-Identifier: Apache-2.0
+summary: >-
+  Reads one network by name or ID with docker network inspect and passes it to later steps, changing nothing:
+  its driver, scope, address ranges, options, labels and the containers on it. A missing network is not an
+  error; exists is then false. Option values and labels that look like a credential are replaced with (hidden)
+  before anything is set, because the json output and the result file are readable by every later step of the
+  job.
+needs: >-
+  The docker CLI on PATH, and an agent user that may use the Docker daemon, or a daemon reachable through
+  dockerHost. Runs on Linux and Windows.
+outputs:
+  changed: Always false. The task only reads.
+  exists: true when the network exists, else false.
+  resultFile: The path of a JSON file in the agent's temp folder with the whole inspect result, hidden values included as (hidden); it holds null when the network is missing. The folder is emptied when the next job starts.
+  json: The same JSON as one line, when it fits 16 KiB after escaping; otherwise not set and only resultFile has it. null when the network is missing.
+examples:
+  - title: Check that a network exists
+    description: The common case, fail a later step when the network is missing.
+    yaml: |
+      steps:
+        - task: DockerNetworkInfo@1
+          name: net
+          inputs:
+            name: app-net
+        - bash: test "$(net.exists)" = "true"
+  - title: Read the subnet of a network
+    description: Read the result file with jq, which must be on the agent, in a later step of the same job.
+    yaml: |
+      steps:
+        - task: DockerNetworkInfo@1
+          name: net
+          inputs:
+            name: app-net
+        - bash: |
+            if [ "$(net.exists)" = "true" ]; then
+              jq -r '.IPAM.Config[0].Subnet' "$(net.resultFile)"
+            fi
+  - title: Read a network on a remote daemon
+    description: Talk to a daemon over TLS and check its certificate, with the client key from a secret variable.
+    yaml: |
+      steps:
+        - task: DockerNetworkInfo@1
+          name: remote
+          inputs:
+            name: backend
+            dockerHost: tcp://10.0.0.5:2376
+            validateCerts: true
+            caPath: /srv/app/certs/ca.pem
+            clientCert: /srv/app/certs/cert.pem
+            clientKey: $(dockerClientKey)
+            timeout: 30
+notes:
+  - Shown as (hidden) - every driver option value, every address driver option value, and labels that look like a credential.
+  - The name may also be a network ID, as docker network inspect takes it.
+  - checkOnly makes no difference, because the task changes nothing. Each docker command may run 60 seconds by default.

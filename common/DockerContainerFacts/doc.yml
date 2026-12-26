@@ -1,0 +1,38 @@
+# SPDX-License-Identifier: Apache-2.0
+summary: >-
+  Tells a pipeline whether the agent itself runs inside a container. On Linux it looks at /.dockerenv,
+  /run/.containerenv, the cgroup paths of its own process and the files the engine mounts into a container,
+  such as /etc/hostname, to find the engine and the container ID. On Windows the one clear sign is the
+  built-in container user account (ContainerAdministrator or ContainerUser). It needs no docker CLI and changes
+  nothing.
+needs: >-
+  Nothing beyond the agent. Runs on Linux and Windows.
+outputs:
+  changed: Always false. The task only reads.
+  inContainer: true when the agent runs in a container the task can detect, else false.
+  containerId: The 64-character container ID when the signs on Linux give one. Empty when not in a container, on Windows, and when only a marker file was found.
+  containerType: docker, podman, windows, or github_actions for a hosted CI job container. Empty when not in a container.
+examples:
+  - title: Check where the agent runs
+    description: The common case, read the facts and log them.
+    yaml: |
+      steps:
+        - task: DockerContainerFacts@1
+          name: facts
+        - script: echo "in a container $(facts.inContainer), $(facts.containerType) $(facts.containerId)"
+  - title: Skip a step inside a container
+    description: Use the output in a later shell step to leave out work that only makes sense on a full machine.
+    yaml: |
+      steps:
+        - task: DockerContainerFacts@1
+          name: where
+        - bash: |
+            if [ "$(where.inContainer)" = "true" ]; then
+              echo "running in a container, skipping the kernel check"
+            else
+              uname -r
+            fi
+notes:
+  - false means no sign was found, not proof. A container engine that leaves none of these signs is not detected.
+  - A /.dockerenv file makes the type docker, and /run/.containerenv makes it podman, even when the cgroup paths name another engine. A CI job cgroup path wins over both and gives github_actions.
+  - checkOnly makes no difference, because the task changes nothing.

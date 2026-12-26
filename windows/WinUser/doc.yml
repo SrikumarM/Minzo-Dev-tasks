@@ -1,0 +1,54 @@
+# SPDX-License-Identifier: Apache-2.0
+summary: >-
+  Keeps one local user account as the step describes it. A missing user is created with the password; an
+  existing one has only the given settings changed where they differ: full name, description, password flags,
+  disabled or locked state, home folder, logon script, profile path and local groups. With absent the account
+  is deleted and its profile folder is kept. Inputs left empty keep what the account has.
+needs: >-
+  A Windows agent running as administrator to create, change or delete a user. Reading a user, and so
+  checkOnly, needs no administrator rights. Every group named must exist.
+outputs:
+  changed: true when the user was created, changed, added to or removed from a group, or deleted (or, with checkOnly, would have been); false otherwise.
+examples:
+  - title: Create a service account
+    description: Create a local user whose password never expires and add it to a group.
+    yaml: |
+      steps:
+        - task: WinUser@1
+          name: svc
+          inputs:
+            name: svc-web
+            fullName: Web service account
+            description: Runs the web app
+            password: $(svcWebPassword)
+            passwordNeverExpires: true
+            userCannotChangePassword: true
+            groups: IIS_IUSRS
+        - script: echo "changed=$(svc.changed)"
+  - title: Make the listed groups the only ones
+    description: Set the user's local groups exactly and unlock the account.
+    yaml: |
+      steps:
+        - task: WinUser@1
+          name: groups
+          inputs:
+            name: operator
+            groups: Users, Remote Desktop Users
+            groupsAction: replace
+            accountLocked: false
+  - title: Delete an old user, checked first
+    description: Report whether the account would be deleted, changing nothing.
+    yaml: |
+      steps:
+        - task: WinUser@1
+          name: old
+          inputs:
+            name: olduser
+            state: absent
+            checkOnly: true
+notes:
+  - Creating a user needs password. The password is masked in the log and handed to Windows directly, never on a command line.
+  - With updatePassword always, the password is tested by a network logon and set only when that fails; a failed test counts as a failed logon, so a lockout policy can lock the account after many runs.
+  - accountLocked takes only false, which unlocks an account Windows locked.
+  - passwordExpired true cannot be used with passwordNeverExpires true.
+  - A second run with the same inputs reports changed=false.

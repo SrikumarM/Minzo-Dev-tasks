@@ -1,0 +1,47 @@
+# SPDX-License-Identifier: Apache-2.0
+summary: >-
+  Reads the disks of the agent's machine, all of them or one picked by number, unique id or path, as Get-Disk
+  shows them. To each disk it can add its partitions, the volume of each partition, and the physical disk,
+  virtual disk and Win32 disk drive behind it. Use it to find a new blank disk before formatting it. It changes
+  nothing.
+needs: >-
+  A Windows agent with Windows PowerShell and the Storage module. No administrator rights are needed, though
+  some volumes, such as the EFI system volume, are listed only to an administrator.
+outputs:
+  changed: Always false; this task changes nothing.
+  exists: true when at least one disk matched; false otherwise.
+  count: The number of disks listed, as a number.
+  resultFile: The path of a JSON file with the full result, readable by later steps of the same job only.
+  json: The full result as JSON, an object with a disks list holding each disk's Get-Disk properties and the details asked for; not set when it is over 16 KiB, then read resultFile.
+examples:
+  - title: Read one disk with its partitions
+    description: Read disk 1 with its partitions and volumes.
+    yaml: |
+      steps:
+        - task: WinDiskInfo@1
+          name: disk
+          inputs:
+            diskNumber: 1
+            filter: partitions,volumes
+        - script: echo found=$(disk.exists)
+  - title: List every disk into a file
+    description: List all disks with every detail and print the result file.
+    yaml: |
+      steps:
+        - task: WinDiskInfo@1
+          name: disks
+        - script: type "$(disks.resultFile)"
+  - title: Count the disks quickly
+    description: List the disks with their own properties only, which is fast and small.
+    yaml: |
+      steps:
+        - task: WinDiskInfo@1
+          name: count
+          inputs:
+            filter: none
+        - script: echo disks=$(count.count)
+notes:
+  - Give at most one of diskNumber, uniqueId and path; with none, every disk is listed.
+  - volumes adds partitions too, as each volume sits under its partition.
+  - none cannot be given with other details.
+  - A machine with many disks gives a result too big for json; read resultFile then.

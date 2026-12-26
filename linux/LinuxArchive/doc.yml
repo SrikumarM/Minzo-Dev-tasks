@@ -1,0 +1,51 @@
+# SPDX-License-Identifier: Apache-2.0
+summary: >-
+  Packs files and folders on the agent's machine into one archive. The task compares the content listing it
+  would write (names, types, modes and file hashes) with the archive already at dest, and writes a new archive
+  only when they differ. The new archive is written beside dest, checked and then renamed over it, so a failed
+  run never leaves half an archive.
+needs: >-
+  Nothing beyond the agent. Root, or rights for the agent user, to read the paths and write the archive.
+outputs:
+  changed: true when the archive was written, or its mode changed, or the sources were removed (or, with checkOnly, would have been); false otherwise.
+examples:
+  - title: Back up a web folder
+    description: Writes a gzip-compressed tar of the app folder, leaving logs out.
+    yaml: |
+      steps:
+        - task: LinuxArchive@1
+          name: backup
+          inputs:
+            paths: /var/www/app
+            dest: /srv/backup/app.tar.gz
+            exclude: |
+              *.log
+              cache/*
+        - script: echo "new backup written=$(backup.changed)"
+  - title: Zip several folders and remove them
+    description: Moves two report folders into one zip, removing them once the zip is written and checked.
+    yaml: |
+      steps:
+        - task: LinuxArchive@1
+          inputs:
+            paths: |
+              /srv/reports/2026-11
+              /srv/reports/2026-12
+            dest: /srv/archive/reports.zip
+            removeSources: true
+            mode: "0600"
+  - title: Check whether the archive is current
+    description: Reports whether the archive would be written again, and changes nothing.
+    yaml: |
+      steps:
+        - task: LinuxArchive@1
+          inputs:
+            paths: /etc/nginx
+            dest: /srv/backup/nginx.tar
+            format: tar
+            checkOnly: true
+notes:
+  - Every path must be absolute, without .. parts, and not the root folder. dest may not be inside one of the paths.
+  - Each path is stored under its own name, so /var/www/app becomes app/ in the archive. Links are stored as links.
+  - removeSources cannot go with exclude, as that would remove files the archive does not hold.
+  - A second run over unchanged files reports changed=false. With removeSources, a rerun after the paths are gone succeeds when the archive still holds them.

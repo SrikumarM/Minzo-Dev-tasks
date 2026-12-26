@@ -1,0 +1,60 @@
+# SPDX-License-Identifier: Apache-2.0
+summary: >-
+  Puts one file into a container, from a file on the agent or from text in the step. It reads the file that is
+  there through docker cp as a tar stream and writes only when the size, the content (SHA-256), the mode or the
+  owner differ, so nothing has to be installed in the container and a stopped container works too. With follow
+  true a symbolic link in the container is followed to the file it points to.
+needs: >-
+  The docker CLI on PATH, and an agent user that may use the Docker daemon, or a daemon reachable through
+  dockerHost. The container must exist; it may be stopped. Runs on Linux and Windows agents.
+outputs:
+  changed: true when the step wrote the file (or, with checkOnly, would have); false otherwise.
+  containerPath: The path in the container the file was written to, or would be, as a clean absolute path. With follow true it is the end of the chain of links, not the path given. Set also when nothing changed.
+examples:
+  - title: Copy a config file from the agent
+    description: The common case, a file from the agent written with a fixed mode and owner.
+    yaml: |
+      steps:
+        - task: DockerContainerCopyInto@1
+          name: conf
+          inputs:
+            container: web
+            path: /srv/app/nginx.conf
+            containerPath: /etc/nginx/conf.d/app.conf
+            mode: '0644'
+            ownerId: 0
+            groupId: 0
+        - script: echo "conf changed $(conf.changed)"
+  - title: Write a secret from a variable
+    description: Write text from a secret variable straight into the container, readable by its user only.
+    yaml: |
+      steps:
+        - task: DockerContainerCopyInto@1
+          name: token
+          inputs:
+            container: app
+            content: $(apiToken)
+            containerPath: /run/app/token
+            mode: '0600'
+            ownerId: 1000
+            groupId: 1000
+  - title: Follow a link and see where the file went
+    description: Write through a symbolic link in the container, only when nothing is there yet.
+    yaml: |
+      steps:
+        - task: DockerContainerCopyInto@1
+          name: seed
+          inputs:
+            container: app
+            path: /srv/app/defaults.yml
+            containerPath: /etc/app/config.yml
+            follow: true
+            force: whenMissing
+        - bash: echo "the file is at $(seed.containerPath)"
+notes:
+  - A second run with the same file reports changed=false. Force always writes on every run; whenMissing leaves anything already there as it is.
+  - The folder of containerPath must exist in the container, and a folder at containerPath itself fails the step.
+  - Content is masked in the log. The diff shows size, mode and owner, never the content or its hash.
+  - Without ownerId and groupId the file gets the container's user (root when it sets none). A named user needs the container running, so the task can ask it for the IDs. A followed link keeps the owner of the file it points to.
+  - On a Windows agent the mode of a file from path is 0644 unless mode is given.
+  - The whole file is held in memory while it is copied, so very large files need a lot of agent memory.

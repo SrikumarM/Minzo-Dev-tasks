@@ -1,0 +1,59 @@
+# SPDX-License-Identifier: Apache-2.0
+summary: >-
+  Loads an image archive, as written by docker save or DockerImageExport, plain or gzip-compressed, into the
+  daemon. It first reads the archive's manifest without unpacking it, and loads nothing when every name in the
+  archive already points to the archive's own image and its images without a name are there. Use it to bring
+  images to a machine that cannot reach a registry.
+needs: >-
+  The docker CLI on PATH, and an agent user that may use the Docker daemon, or a daemon reachable through
+  dockerHost. The archive must be a file on the agent. Runs on Linux and Windows.
+outputs:
+  changed: true when the archive was loaded (or, with checkOnly, would be); false when the daemon already had its images under their names.
+  imageNames: >-
+    The archive's image names, sorted and comma-separated, without docker.io/ and library/ (such as alpine:3.22),
+    then the IDs of its images without a name. When the archive's list cannot be read, the names the docker CLI
+    reports it loaded (empty with checkOnly). Empty when the list is over 16 KiB; resultFile has it then.
+  json: >-
+    The JSON {"imageNames": [...], "images": [...]} with the names and the docker image inspect data of each image
+    loaded or already there. Every env value, the command's arguments, the health-check test after its first word
+    and labels that look like a credential are shown as (hidden). images is null with checkOnly when a load is
+    needed. Not set when it is over 16 KiB after escaping; resultFile has it then.
+  resultFile: The path of a JSON file in the agent's temp folder with the same data as json, always written. The folder is emptied when the next job starts.
+examples:
+  - title: Load images published by an earlier job
+    description: The common case, load the archive of a downloaded artifact and log what it holds.
+    yaml: |
+      steps:
+        - task: DockerImageLoad@1
+          name: load
+          inputs:
+            path: $(Pipeline.Workspace)/images/app.tar
+        - script: echo "images $(load.imageNames)"
+  - title: Load a compressed archive on Windows
+    description: A gzip archive works as it is, with a time limit for each docker command.
+    yaml: |
+      steps:
+        - task: DockerImageLoad@1
+          name: load
+          inputs:
+            path: C:\images\app.tar.gz
+            timeout: 1800
+  - title: Check whether a load is needed
+    description: With checkOnly, nothing is loaded; changed says whether the daemon lacks some of the images.
+    yaml: |
+      steps:
+        - task: DockerImageLoad@1
+          name: check
+          inputs:
+            path: /srv/images/app.tar
+            checkOnly: true
+        - bash: |
+            if [ "$(check.changed)" = "true" ]; then
+              echo "the daemon lacks some of $(check.imageNames)"
+            fi
+notes:
+  - A second run with the same archive reports changed false and loads nothing.
+  - An archive whose manifest names something that is not an image name is refused before anything is loaded.
+  - When the archive's list of images cannot be read, it is loaded on every run and changed is always true.
+  - A name the daemon has on another image moves to the archive's image, as docker load does.
+  - timeout is 0 (no limit) by default, as loading a big archive can take long.

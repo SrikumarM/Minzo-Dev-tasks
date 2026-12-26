@@ -1,0 +1,48 @@
+# SPDX-License-Identifier: Apache-2.0
+summary: >-
+  Turns NTFS compression on or off for one file or folder. On a folder it sets whether files created there
+  later are compressed; with recurse it also compresses or uncompresses everything already inside, skipping
+  links and junctions so nothing outside the folder changes. Each item's state is read first and only items
+  that differ are changed.
+needs: >-
+  A Windows agent whose account may write the path, such as one running as administrator, on a volume that can
+  compress files (NTFS).
+outputs:
+  changed: true when at least one file or folder had its compression changed (or, with checkOnly, would have); false otherwise.
+examples:
+  - title: Compress a log folder and its contents
+    description: Compress a folder, the files already in it and the files written later.
+    yaml: |
+      steps:
+        - task: WinFileCompression@1
+          name: zip
+          inputs:
+            path: C:\apps\web\logs
+            recurse: true
+        - script: echo changed=$(zip.changed)
+  - title: Uncompress a database file
+    description: Turn compression off for one file that should not be compressed.
+    yaml: |
+      steps:
+        - task: WinFileCompression@1
+          inputs:
+            path: C:\apps\data\app.mdf
+            state: absent
+  - title: Quick check on a large tree
+    description: Report whether a large folder needs changing, trusting folders already as wanted.
+    yaml: |
+      steps:
+        - task: WinFileCompression@1
+          name: check
+          inputs:
+            path: D:\archive
+            recurse: true
+            force: false
+            checkOnly: true
+        - script: echo would-change=$(check.changed)
+notes:
+  - FAT, exFAT and ReFS volumes cannot compress files; the step fails on them.
+  - Without recurse only the folder's own setting changes, not the files already in it.
+  - With force false, a folder already as wanted is taken to be done, which is quicker but can miss items inside.
+  - A drive root, a link and a junction are refused.
+  - A second run with the same inputs reports changed=false.

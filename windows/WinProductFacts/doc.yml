@@ -1,0 +1,43 @@
+# SPDX-License-Identifier: Apache-2.0
+summary: >-
+  Reads what Windows says about its own product and license: the product id, product name, edition, version,
+  build and installation type from the registry; every Windows license with its channel, status, grace minutes
+  and the last five characters of its key; whether the firmware holds a product key; and the BIOS facts from
+  SMBIOS. The edition outputs come from the first licensed Windows license, else the first one listed. Use it to
+  check activation or to tell an OEM-keyed machine from a volume-licensed one.
+needs: Nothing beyond the agent.
+outputs:
+  changed: Always false; this task changes nothing.
+  productId: The Windows product id from the registry, such as 00330-80000-00000-AA123. Empty when it cannot be read.
+  firmwareKeyPresent: true when the firmware (ACPI MSDM table) holds a product key; false when not. The key itself is never given. Empty when the table cannot be read.
+  licenseEdition: The name of the chosen Windows license, such as Windows(R), ServerStandard edition. Empty when no license was read.
+  licenseChannel: The license channel of that license, such as Retail, OEM_DM or Volume:GVLK. Empty when no license was read.
+  licenseStatus: The status of that license, one of Unlicensed, Licensed, InGracePeriod or Notification (another number as itself). Empty when no license was read.
+  resultFile: The path of a JSON file in the agent's temp folder holding every fact above plus productName, editionID, displayVersion, currentBuild, installationType, the licenses list and bios. The folder is emptied when the next job starts.
+  json: The same JSON as resultFile, set only when it is at most 16 KiB after escaping; empty otherwise.
+examples:
+  - title: Read the product facts
+    description: Log the edition and activation state of the machine.
+    yaml: |
+      steps:
+        - task: WinProductFacts@1
+          name: product
+        - script: echo "edition=$(product.licenseEdition) status=$(product.licenseStatus) channel=$(product.licenseChannel)"
+  - title: Fail when Windows is not activated
+    description: Stop the job on a machine whose license status is not Licensed.
+    yaml: |
+      steps:
+        - task: WinProductFacts@1
+          name: lic
+        - script: if not "$(lic.licenseStatus)"=="Licensed" exit 1
+  - title: Read the BIOS facts
+    description: Print the full JSON, which holds the BIOS vendor, version and system facts.
+    yaml: |
+      steps:
+        - task: WinProductFacts@1
+          name: facts
+        - script: type "$(facts.resultFile)"
+notes:
+  - A fact that cannot be read is left out with a warning; the step still succeeds.
+  - The full product key is never put into an output or the result file, as job outputs are kept in plain text; only partialProductKey (the last five characters) is.
+  - Add-on licenses such as extended updates have keys of their own; the edition outputs prefer a licensed one.

@@ -1,0 +1,47 @@
+# SPDX-License-Identifier: Apache-2.0
+summary: >-
+  Reads every disk of the machine and reports, for each, its number, unique id, path, name, bus type, size,
+  partition style, whether it is initialized, its partition count, and whether it is offline, read-only,
+  boot or system. Give one of diskNumber, uniqueid or path to report one disk only. Use it before
+  WinInitializeDisk to find the new disks.
+needs: >-
+  A Windows agent with the Storage module of Windows (Get-Disk), as on Windows Server 2012 and later or
+  Windows 8 and later.
+outputs:
+  changed: Always false; this task changes nothing.
+  exists: true when at least one disk matched; false otherwise.
+  count: The number of disks that matched, such as 3.
+  uninitialized: How many of the matched disks have no partition style yet (RAW), such as 1.
+  resultFile: The path of a JSON file in the agent's temp folder holding {"disks":[...]}, one object per matched disk. The folder is emptied when the next job starts.
+  json: The same JSON as resultFile, set only when it is at most 16 KiB after escaping; empty otherwise.
+examples:
+  - title: List every disk
+    description: See all disks and how many still need initializing.
+    yaml: |
+      steps:
+        - task: WinInitializeDiskInfo@1
+          name: disks
+        - script: echo "$(disks.count) disks, $(disks.uninitialized) not initialized"
+  - title: Check whether disk 1 is new
+    description: Read one disk by number before deciding to initialize it.
+    yaml: |
+      steps:
+        - task: WinInitializeDiskInfo@1
+          name: disk1
+          inputs:
+            diskNumber: 1
+        - script: echo "found=$(disk1.exists) uninitialized=$(disk1.uninitialized)"
+  - title: Read the full result
+    description: Print the JSON file for a disk picked by its unique id.
+    yaml: |
+      steps:
+        - task: WinInitializeDiskInfo@1
+          name: one
+          inputs:
+            uniqueid: 6002248072F1B2C3D4E5F60718293A4B
+        - script: type "$(one.resultFile)"
+notes:
+  - A choice that matches no disk is not an error; exists is false and count is 0.
+  - Give at most one of diskNumber, uniqueid and path.
+  - Each disk object has partitionStyle (RAW, MBR or GPT) and initialized (false for RAW).
+  - In a job that runs many info steps, read resultFile rather than json; all outputs of a job together are capped at 64 KiB.

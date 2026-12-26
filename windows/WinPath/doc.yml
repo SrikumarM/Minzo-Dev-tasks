@@ -1,0 +1,49 @@
+# SPDX-License-Identifier: Apache-2.0
+summary: >-
+  Edits one lasting list variable, PATH by default, in the machine or the user environment. With present the
+  missing folders are added after the existing entries in the order given; with absent every matching entry is
+  removed. Entries are compared without case and without a trailing backslash, and every other entry keeps its
+  place. Running programs that listen, such as Explorer, are told about the change.
+needs: >-
+  A Windows agent. Machine scope needs an agent running as administrator; user scope changes the account the
+  agent runs as.
+outputs:
+  changed: true when an entry was added or removed (or, with checkOnly, would have been); false otherwise.
+examples:
+  - title: Add tool folders to the machine PATH
+    description: Add two folders for all users, keeping every other entry.
+    yaml: |
+      steps:
+        - task: WinPath@1
+          name: path
+          inputs:
+            elements: |
+              C:\tools\bin
+              %ProgramFiles%\Example\cli
+        - script: echo "changed=$(path.changed)"
+  - title: Remove a folder from the user PATH
+    description: Take an old folder out of the PATH of the agent's own account.
+    yaml: |
+      steps:
+        - task: WinPath@1
+          name: clean
+          inputs:
+            elements: C:\old-tools
+            state: absent
+            scope: user
+  - title: Check a module path
+    description: Report whether a folder would be added to PSModulePath, changing nothing.
+    yaml: |
+      steps:
+        - task: WinPath@1
+          name: plan
+          inputs:
+            name: PSModulePath
+            elements: C:\apps\modules
+            checkOnly: true
+notes:
+  - The new value is stored for new processes; the running agent, and so later steps of the same job, keep the old value until the agent restarts.
+  - References such as %SystemRoot%\bin are stored as written, not expanded; adding one makes the variable expandable.
+  - With absent and the variable not set, nothing happens.
+  - Windows keeps at most 32767 characters in a variable; a longer result fails the step.
+  - A second run with the same inputs reports changed=false.

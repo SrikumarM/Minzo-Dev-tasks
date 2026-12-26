@@ -1,0 +1,68 @@
+# SPDX-License-Identifier: Apache-2.0
+summary: >-
+  Copies a file or folder from the agent into a container of a pod, writes given text into a file there, or
+  copies a path out of the container to the agent, with kubectl cp. Before copying, the step checks that the pod
+  and the container exist, and for from_pod that remotePath is there and is not a link. The two sides are never
+  compared, so every run that copies reports a change.
+needs: >-
+  kubectl on PATH, and a kubeconfig, a kubernetes connection or an API server URL with a token or client
+  certificate that can get pods and exec into them. The container needs tar for kubectl cp, test for from_pod
+  and content, and chmod for content. Runs on Linux and Windows.
+outputs:
+  changed: true when the step copied (or, with checkOnly, would have). Every copy reports true.
+  result: >-
+    What was copied, in words, such as copy /srv/app/conf to shop/web-0:/etc/app. For content it gives the number
+    of bytes written, never the text.
+examples:
+  - title: Copy a folder into a pod
+    description: The common case. The folder's contents go into remotePath, so a second run does not nest it.
+    yaml: |
+      steps:
+        - task: KubeCp@1
+          name: cp
+          inputs:
+            namespace: shop
+            pod: web-0
+            container: app
+            localPath: /srv/app/conf
+            remotePath: /etc/app
+            connection: my-cluster
+        - bash: echo "$RESULT"
+          env:
+            RESULT: $(cp.result)
+  - title: Write text into a file in the container
+    description: The file gets mode 0600 and the container user as owner; the text is never logged.
+    yaml: |
+      steps:
+        - task: KubeCp@1
+          name: settings
+          inputs:
+            namespace: shop
+            pod: web-0
+            remotePath: /etc/app/settings.ini
+            content: |
+              [server]
+              port = 8080
+            kubeconfig: /srv/kube/config
+  - title: Copy a log file out of a pod
+    description: Copy from the container to the agent, with a time limit on the copy.
+    yaml: |
+      steps:
+        - task: KubeCp@1
+          name: logs
+          inputs:
+            namespace: shop
+            pod: web-0
+            remotePath: /var/log/app/app.log
+            localPath: logs/app.log
+            state: from_pod
+            copyTimeout: 120
+            connection: my-cluster
+        - bash: tail -n 20 logs/app.log
+notes:
+  - checkOnly still reads the pod and checks paths in the container, but copies nothing.
+  - container may be empty only when the pod has one container.
+  - For to_pod a local link to a file is refused, and for from_pod a remotePath that is a link is refused, as kubectl would copy nothing useful. Links inside a copied folder are skipped.
+  - copyTimeout stops a copy that runs longer, 300 seconds by default and 0 for no limit. It also bounds how much a container can write to the agent's disk.
+  - A relative localPath starts at the job's working folder. Its folder must exist for from_pod.
+  - content keeps every space and line break exactly as given and cannot go with localPath.

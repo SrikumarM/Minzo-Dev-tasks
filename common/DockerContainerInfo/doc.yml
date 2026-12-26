@@ -1,0 +1,47 @@
+# SPDX-License-Identifier: Apache-2.0
+summary: >-
+  Reads one container with docker container inspect and passes what it says to later steps, changing nothing. A
+  missing container is not an error; exists is then false. Values that can hold a credential are replaced with
+  (hidden) before anything is set, because the json output and the result file are readable by every later
+  step of the job.
+needs: >-
+  The docker CLI on PATH, and an agent user that may use the Docker daemon, or a daemon reachable through
+  dockerHost. Runs on Linux and Windows agents.
+outputs:
+  changed: Always false. The task only reads.
+  exists: true when the container exists, else false.
+  resultFile: The path of a JSON file in the agent's temp folder with the whole inspect result, hidden values included as (hidden); it holds null when the container is missing. The folder is emptied when the next job starts.
+  json: The same JSON as one line, when it fits 16 KiB after escaping; otherwise not set and only resultFile has it. null when the container is missing.
+examples:
+  - title: Check that a container exists
+    description: The common case, read exists and the container's state in a later step.
+    yaml: |
+      steps:
+        - task: DockerContainerInfo@1
+          name: info
+          inputs:
+            name: web
+        - bash: |
+            if [ "$(info.exists)" = "true" ]; then
+              jq -r '.State.Status' "$(info.resultFile)"
+            fi
+  - title: Read a container on a remote daemon
+    description: Talk to a daemon over TLS and check its certificate, with the client key from a secret variable.
+    yaml: |
+      steps:
+        - task: DockerContainerInfo@1
+          name: remote
+          inputs:
+            name: app
+            dockerHost: tcp://10.0.0.5:2376
+            validateCerts: true
+            caPath: /srv/app/certs/ca.pem
+            clientCert: /srv/app/certs/cert.pem
+            clientKey: $(dockerClientKey)
+            timeout: 30
+        - script: echo "app exists $(remote.exists)"
+notes:
+  - Shown as (hidden) - every env value, the command's arguments (all but the program), the health-check test after its first word and its output, log, storage, volume and network driver options, and labels that look like a credential.
+  - A container with many mounts or networks can pass 16 KiB; read resultFile then, for example with jq.
+  - Read resultFile in a later step of the same job. Several info steps with a full json output each can pass the agent's 64 KiB limit for all outputs of a job.
+  - There is no checkOnly input; the task never changes anything.

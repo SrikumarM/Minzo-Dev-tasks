@@ -1,0 +1,40 @@
+# SPDX-License-Identifier: Apache-2.0
+summary: >-
+  Creates a new, uniquely named empty file (mode 0600) or folder (mode 0700) and gives its path to later steps,
+  for scratch work that must not clash with another run. Every run makes a new one. The task never removes
+  what it created, so clean up in a later step.
+needs: >-
+  Nothing beyond the agent. Write rights on the parent folder.
+outputs:
+  changed: Always true when something was created, as every run makes a new file or folder; with checkOnly, true as well.
+  path: The absolute path of the new file or folder. Not set by a checkOnly run.
+examples:
+  - title: Scratch folder for a build
+    description: Creates a private folder, uses it, and removes it at the end.
+    yaml: |
+      steps:
+        - task: LinuxTempfile@1
+          name: tmp
+          inputs:
+            state: directory
+            prefix: build.
+        - bash: |
+            tar -xzf /srv/downloads/app.tar.gz -C "$(tmp.path)"
+            ls "$(tmp.path)"
+        - bash: rm -rf "$(tmp.path)"
+          condition: always()
+  - title: A temporary config file
+    description: Creates an empty file with a .conf ending in a chosen folder.
+    yaml: |
+      steps:
+        - task: LinuxTempfile@1
+          name: conf
+          inputs:
+            path: /srv/app/tmp
+            suffix: .conf
+        - script: echo "write the config to $(conf.path)"
+notes:
+  - Every run creates a new file or folder, so changed is true on every run.
+  - Without path it goes in $TMPDIR or /tmp, which outlives the job.
+  - prefix and suffix may not hold a slash or control characters, and prefix may not start with a dash.
+  - checkOnly checks the inputs and the folder, creates nothing and sets no path.

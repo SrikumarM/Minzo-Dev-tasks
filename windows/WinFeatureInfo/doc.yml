@@ -1,0 +1,46 @@
+# SPDX-License-Identifier: Apache-2.0
+summary: >-
+  Lists the Windows features of the agent's machine, all of them or those matching a name with wildcards, and
+  whether each is installed. On Windows Server these are the roles, role services and features, with their
+  parents and dependencies; on a client they are the optional features, as WinFeature changes them. It
+  changes nothing.
+needs: >-
+  A Windows agent with Windows PowerShell; on Windows Server, the Server Manager module that lists the
+  features.
+outputs:
+  changed: Always false; this task changes nothing.
+  exists: true when at least one feature matched; false otherwise.
+  count: The number of features listed, as a number.
+  resultFile: The path of a JSON file with the full result, readable by later steps of the same job only.
+  json: The full result as JSON, an object with exists and a features list (name, displayName, description, installed, installState, featureType, path, depth, parent, dependsOn and more); not set when it is over 16 KiB, then read resultFile.
+examples:
+  - title: Is the web server role there
+    description: Read one feature and use whether it matched in a later step.
+    yaml: |
+      steps:
+        - task: WinFeatureInfo@1
+          name: iis
+          inputs:
+            name: Web-Server
+        - script: echo exists=$(iis.exists)
+  - title: List the web server features
+    description: List every IIS role service and print the result file.
+    yaml: |
+      steps:
+        - task: WinFeatureInfo@1
+          name: web
+          inputs:
+            name: Web-*
+        - script: type "$(web.resultFile)"
+  - title: Count every feature
+    description: List all features of the machine and count them.
+    yaml: |
+      steps:
+        - task: WinFeatureInfo@1
+          name: all
+        - script: echo features=$(all.count)
+notes:
+  - exists is true when a feature matched the name, installed or not; read installed in the result to know whether it is installed.
+  - Names match without case; * is any text and ? one character.
+  - On a client only name, displayName, installed, installState and featureType are filled in.
+  - Listing every feature on Windows Server gives a result too big for json; read resultFile then.

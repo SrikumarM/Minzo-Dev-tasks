@@ -1,0 +1,65 @@
+# SPDX-License-Identifier: Apache-2.0
+summary: >-
+  Puts one chart version into a folder on the agent, ready for a later install step or an archive. The step works
+  out the chart name and version (from chartRef and an exact chartVersion, else with helm show chart), and does
+  nothing when a .tgz of that chart and version, or an unpacked folder of it, is already in the destination. Else
+  it pulls into a fresh folder beside it and moves only the chart in, so a failed pull leaves the old chart in
+  place. A repoUrl is used only for this step, in a private repository list, never added to the agent user's
+  repositories.
+needs: >-
+  helm 3 or later on PATH (3.13 or later for plainHttp). Network access to the chart repository or registry.
+  Runs on Linux and Windows.
+outputs:
+  changed: true when the step pulled the chart (or, with checkOnly, would have); false when it was already there.
+  chartName: The chart's name, such as nginx.
+  chartVersion: The chart's version, such as 15.4.2, without a leading v.
+  chartPath: >-
+    Full path of the chart in the destination, the .tgz file or the unpacked folder. With checkOnly, the path
+    the chart would get.
+examples:
+  - title: Pull an exact chart version from a repository URL
+    description: The common case. With an exact version a second run finds the chart without asking the repository.
+    yaml: |
+      steps:
+        - task: HelmPull@1
+          name: chart
+          inputs:
+            chartRef: nginx
+            repoUrl: https://charts.example.com
+            chartVersion: 15.4.2
+            destination: /srv/charts
+        - script: echo "chart at $(chart.chartPath), changed $(chart.changed)"
+  - title: Pull from a registry with a login and unpack it
+    description: An oci registry that needs a login; the password comes from a secret variable.
+    yaml: |
+      steps:
+        - task: HelmPull@1
+          name: chart
+          inputs:
+            chartRef: oci://registry.example.com/charts/api
+            chartVersion: ^2.1
+            repoUsername: ci-bot
+            repoPassword: $(registryPassword)
+            destination: /srv/charts
+            untarChart: true
+        - bash: ls "$(chart.chartPath)"
+  - title: Check a signed chart without pulling it
+    description: Report what would be pulled, with the signature check asked for.
+    yaml: |
+      steps:
+        - task: HelmPull@1
+          name: chart
+          inputs:
+            chartRef: stable/web
+            chartVersion: 1.2.3
+            destination: /srv/charts
+            verifyChart: true
+            verifyChartKeyring: /srv/keys/charts.gpg
+            checkOnly: true
+        - script: echo "would put $(chart.chartName) $(chart.chartVersion) at $(chart.chartPath)"
+notes:
+  - A login over plain http is refused, for an http repoUrl and for an oci registry with plainHttp, except to this machine.
+  - A user name or password inside a URL is refused. The password is masked, never on a command line, and kept only in a private temporary file.
+  - With an exact version, checkOnly does not ask the repository, so it does not prove the chart exists there. A range or no version does ask.
+  - force pulls again and replaces the .tgz or an unpacked folder of the same chart, so it always reports a change. Without force a file of that name that holds another chart, misses its .prov or fails helm verify fails the step.
+  - The chart name the repository reports must be the one chartRef asks for. Only the chart and its .prov stay in the destination.

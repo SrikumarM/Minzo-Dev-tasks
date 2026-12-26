@@ -1,0 +1,63 @@
+# SPDX-License-Identifier: Apache-2.0
+summary: >-
+  Saves the images you name to one tar archive on the agent, in the format docker save writes, so a later step or
+  job can copy the file to a machine without registry access and load it there with DockerImageLoad. Before it
+  saves, it reads the manifest of an archive already at the path, without unpacking it, and keeps the file when
+  it holds exactly the same images, each name on the same image. Otherwise the archive is written again.
+needs: >-
+  The docker CLI on PATH, and an agent user that may use the Docker daemon, or a daemon reachable through
+  dockerHost. The platform input needs a docker CLI and daemon of version 28 or later. Runs on Linux and Windows.
+outputs:
+  changed: true when the archive was written (or, with checkOnly, would be); false when it already held the same images.
+  imageIds: The IDs of the images saved, sorted and comma-separated, each as sha256 and 64 hex digits.
+  json: >-
+    The JSON {"images": [...]} with the docker image inspect data of each image saved. Every env value, the
+    command's arguments, the health-check test after its first word and labels that look like a credential are
+    shown as (hidden). Not set when it is over 16 KiB after escaping; resultFile has it then.
+  resultFile: The path of a JSON file in the agent's temp folder with the same data as json, always written. The folder is emptied when the next job starts.
+examples:
+  - title: Save two images to one archive
+    description: The common case, save the images of a release into the staging folder to publish as an artifact.
+    yaml: |
+      steps:
+        - task: DockerImageExport@1
+          name: export
+          inputs:
+            names: |
+              registry.example.test/team/web:1.4.0
+              registry.example.test/team/worker:1.4.0
+            path: $(Build.ArtifactStagingDirectory)/app.tar
+        - script: echo "saved $(export.imageIds)"
+  - title: Save one platform on every run
+    description: Save only the arm64 image of a multi-platform image, and write the archive even when it looks up to date.
+    yaml: |
+      steps:
+        - task: DockerImageExport@1
+          name: arm
+          inputs:
+            names: app
+            tag: 2.1.0
+            platform: linux/arm64
+            path: /srv/images/app-arm64.tar
+            force: true
+  - title: Check whether the archive is up to date
+    description: With checkOnly, nothing is written; changed says whether a save is needed.
+    yaml: |
+      steps:
+        - task: DockerImageExport@1
+          name: check
+          inputs:
+            names: web:1.4.0
+            path: /srv/images/web.tar
+            checkOnly: true
+        - bash: |
+            if [ "$(check.changed)" = "true" ]; then
+              echo "the archive is out of date"
+            fi
+notes:
+  - A second run with the same images and names reports changed false and leaves the archive as it is. force true writes it on every run.
+  - Every image must be on the daemon. A missing one fails the step, also with checkOnly; pull it first with DockerImagePull.
+  - The archive's folder must exist. A file at the path that is not a readable image archive is written again.
+  - A name without a tag or digest gets the tag input, latest by default. An image given by ID alone is saved without a name.
+  - With a platform, an existing archive is kept only when it holds that platform's own image.
+  - timeout is 0 (no limit) by default, as saving a big image can take long.

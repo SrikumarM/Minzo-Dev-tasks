@@ -1,0 +1,55 @@
+# SPDX-License-Identifier: Apache-2.0
+summary: >-
+  Restarts the agent's machine, for example after a kernel update. The step does not restart anything itself
+  while the job runs; it asks the agent, which finishes the job, sends its result and logs, waits
+  preRebootDelay seconds, and restarts the machine. After the restart the agent waits postRebootDelay seconds
+  before it takes a job. Put the checks that need the restarted machine in a later job on the same agent.
+needs: >-
+  The agent installed as a systemd service running as root; otherwise the step fails.
+outputs:
+  changed: Always true, as a restart is a change, also with checkOnly.
+examples:
+  - title: Restart after a kernel update
+    description: Asks for a restart once the job has ended, giving services a minute to start before the next job.
+    yaml: |
+      steps:
+        - task: LinuxReboot@1
+          name: reboot
+          inputs:
+            msg: Kernel update
+            postRebootDelay: 60
+        - script: echo "restart asked=$(reboot.changed)"
+  - title: Check after the restart in a later job
+    description: The second job runs on the same agent after it is back.
+    yaml: |
+      jobs:
+        - job: patch
+          pool:
+            name: linux-servers
+            demands:
+              - Agent.Name -equals web01
+          steps:
+            - task: LinuxReboot@1
+              inputs:
+                preRebootDelay: 10
+        - job: verify
+          dependsOn: patch
+          pool:
+            name: linux-servers
+            demands:
+              - Agent.Name -equals web01
+          steps:
+            - script: uptime
+  - title: See whether a restart would be asked
+    description: Logs that the machine would restart and asks for nothing.
+    yaml: |
+      steps:
+        - task: LinuxReboot@1
+          inputs:
+            checkOnly: true
+notes:
+  - The restart happens after the job ends, never during it. The rest of the job runs as usual.
+  - preRebootDelay and postRebootDelay take 0 to 3600 seconds.
+  - msg is one line of at most 200 characters, written to the agent's log.
+  - checkOnly asks for no restart and still reports changed=true.
+  - A job queued for this agent fails as lost when the agent stays offline for 5 minutes, so keep the restart and boot under that.

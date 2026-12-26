@@ -1,0 +1,64 @@
+# SPDX-License-Identifier: Apache-2.0
+summary: >-
+  Calls a web API or a health endpoint from the agent's machine and checks the status code. The status, final
+  URL, cookies and, when asked, the response body go to output variables, and a JSON response is also saved as
+  a file for later steps. The body can also be saved at dest, written only when it differs. A GET reports no
+  change; any other method counts as a change and is not sent with checkOnly.
+needs: >-
+  Nothing beyond the agent. Root to set owner of the dest file or to write where the agent user cannot.
+outputs:
+  changed: true when a method other than GET was sent, or dest was written or changed (or, with checkOnly, would have been); false for a GET or when creates or removes skipped the step.
+  status: The HTTP status code of the response, such as 200, as a number.
+  url: The URL finally answered, after redirects, with any password left out. Empty when over 4 KiB.
+  location: The Location header of the response, such as the target of a redirect that was not followed. Empty when there is none.
+  redirected: true when the final URL differs from url; false otherwise.
+  elapsed: How long the request took, in whole seconds.
+  cookies: 'The cookies the response set, as a JSON object of name to value, such as {"session":"..."}. {} when none, and empty when over 4 KiB. Not masked.'
+  content: With returnContent, the first 16 KiB of the response body. Not set otherwise. Not masked.
+  json: With returnContent and a JSON response, the body as JSON. Left unset when over 16 KiB; read resultFile then.
+  resultFile: With returnContent and a JSON response, the path of a file in the job's temporary folder holding the body. Kept only until the next job starts.
+examples:
+  - title: Health check after a deploy
+    description: Fails the step unless the health endpoint answers 200.
+    yaml: |
+      steps:
+        - task: LinuxUri@1
+          name: health
+          inputs:
+            url: https://app.example.com/healthz
+            statusCode: "200"
+            timeout: 10
+        - script: echo "status=$(health.status) in $(health.elapsed)s"
+  - title: Post JSON with a token and read the answer
+    description: Creates an item through an API and reads the id from the JSON response.
+    yaml: |
+      steps:
+        - task: LinuxUri@1
+          name: create
+          inputs:
+            url: https://api.example.com/v1/items
+            method: POST
+            bodyFormat: json
+            body: '{"name": "web01", "role": "frontend"}'
+            headers: |
+              Authorization: Bearer $(apiToken)
+            statusCode: 200,201
+            returnContent: true
+        - bash: jq -r '.id' "$(create.resultFile)"
+  - title: Save a response through a unix socket
+    description: Asks the local container engine for its version and saves it, only when it changed.
+    yaml: |
+      steps:
+        - task: LinuxUri@1
+          inputs:
+            url: http://localhost/version
+            unixSocket: /var/run/docker.sock
+            dest: /srv/app/engine-version.json
+            mode: "0644"
+notes:
+  - Give body or src, not both. remoteSrc needs src.
+  - A status not in statusCode fails the step after the outputs are set.
+  - Header values whose names hold auth, cookie, token, key, secret or password are masked in the log. Pass them from secret variables.
+  - Output variables such as content and cookies are not masked. Keep secret responses out of returnContent.
+  - Responses over 64 MiB fail. Use LinuxGetUrl for big files.
+  - checkOnly sends only a GET, and reports what would change.

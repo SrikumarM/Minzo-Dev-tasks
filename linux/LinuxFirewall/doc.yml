@@ -1,0 +1,46 @@
+# SPDX-License-Identifier: Apache-2.0
+summary: >-
+  Opens or closes one port, port range or named service in the host firewall. It works with firewalld (in a
+  zone) or ufw, picking firewalld when it runs. The current rules are read first, and the firewall is changed
+  only when the port or service is not already in the wanted state; firewalld changes are made both at runtime
+  and in the permanent configuration.
+needs: >-
+  firewall-cmd (firewalld) or ufw on PATH, and root.
+outputs:
+  changed: true when the port or service was opened or closed (or, with checkOnly, would have been); false otherwise.
+examples:
+  - title: Open the app port
+    description: Opens TCP 8080 in firewalld's default zone, or in ufw.
+    yaml: |
+      steps:
+        - task: LinuxFirewall@1
+          name: fw
+          inputs:
+            port: "8080"
+            state: open
+        - script: echo "firewall changed=$(fw.changed)"
+  - title: Open a service in a zone
+    description: Opens the https service in the public zone of firewalld.
+    yaml: |
+      steps:
+        - task: LinuxFirewall@1
+          inputs:
+            service: https
+            state: open
+            zone: public
+            backend: firewalld
+  - title: Close a UDP range
+    description: Reports whether closing a UDP port range would change anything, and changes nothing.
+    yaml: |
+      steps:
+        - task: LinuxFirewall@1
+          inputs:
+            port: 60000-61000
+            protocol: udp
+            state: closed
+            checkOnly: true
+notes:
+  - Set either port or service, not both. protocol is used only with port.
+  - zone is for firewalld only. ufw has no zones.
+  - With ufw, service is a name from /etc/services or an application profile.
+  - A second run with the same inputs reports changed=false.

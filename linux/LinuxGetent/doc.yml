@@ -1,0 +1,51 @@
+# SPDX-License-Identifier: Apache-2.0
+summary: >-
+  Asks the machine's name services, the same ones login and other programs use, about users, groups, hosts,
+  services and other databases. With a key it looks up one entry, such as one user; without a key it lists the
+  whole database. The result maps each entry's first field to its records, each a list of the other fields. It
+  never changes anything, and password hashes from shadow and gshadow are hidden.
+needs: >-
+  getent on PATH (part of the C library tools on every common distribution). Root to read shadow or gshadow.
+outputs:
+  changed: Always false; the task only reads.
+  exists: true when at least one entry was found; false otherwise, as when the key is missing and failKey is false.
+  count: How many entries were found, as a number.
+  resultFile: The path of a JSON file in the job's temporary folder with the result, an object of each entry's first field to a list of its records. Kept only until the next job starts.
+  json: The same JSON object as resultFile. Left unset when over 16 KiB; read resultFile then.
+examples:
+  - title: Does the app user exist
+    description: Looks up one user and goes on whether or not it exists.
+    yaml: |
+      steps:
+        - task: LinuxGetent@1
+          name: usr
+          inputs:
+            database: passwd
+            key: app
+            failKey: false
+        - script: echo "user exists=$(usr.exists)"
+        - script: echo '$(usr.json)'
+  - title: Resolve a host name
+    description: Fails the step when the name does not resolve.
+    yaml: |
+      steps:
+        - task: LinuxGetent@1
+          inputs:
+            database: ahosts
+            key: db.example.test
+  - title: List local groups only
+    description: Lists the groups in the files service, not those from a directory server.
+    yaml: |
+      steps:
+        - task: LinuxGetent@1
+          name: grp
+          inputs:
+            database: group
+            service: files
+        - script: echo "$(grp.count) local groups"
+notes:
+  - With a key and failKey true (the default), a missing key fails the step.
+  - Some databases, such as netgroup, cannot be listed whole and need a key.
+  - Password hashes in shadow and gshadow become ********. A leading ! and a * or empty field are kept.
+  - service does not work with the getent of musl, as on Alpine.
+  - checkOnly does the same as a normal run, as the task only reads.

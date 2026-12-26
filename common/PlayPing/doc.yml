@@ -1,0 +1,41 @@
+# SPDX-License-Identifier: Apache-2.0
+summary: >-
+  A smoke test for an agent: if this step passes, the agent can download and run a plugin task on that machine.
+  It logs the data it was given and sets it as the ping output. The data crash makes the step fail on purpose,
+  so you can try out continueOnError, conditions and failure handling in a pipeline.
+needs: >-
+  Nothing beyond the agent. Runs on Linux and Windows.
+outputs:
+  changed: Always false. The task never changes anything.
+  ping: The data input as given, or pong when data is empty. Not set when data is crash.
+examples:
+  - title: Check that an agent can run tasks
+    description: The common case, with the default data pong.
+    yaml: |
+      steps:
+        - task: PlayPing@1
+          name: ping
+        - script: echo "agent answered $(ping.ping)"
+  - title: Send your own text back
+    description: Set data to any text and read it back from the ping output.
+    yaml: |
+      steps:
+        - task: PlayPing@1
+          name: ping
+          inputs:
+            data: hello
+        - bash: test "$(ping.ping)" != ""
+  - title: Make a step fail on purpose
+    description: Use data crash to test what the pipeline does after a failed step.
+    yaml: |
+      steps:
+        - task: PlayPing@1
+          name: crash
+          continueOnError: true
+          inputs:
+            data: crash
+        - script: echo "this step still runs"
+notes:
+  - The data crash fails the step with a clear error. Any other text passes.
+  - checkOnly makes no difference, because the task changes nothing.
+  - Leading and trailing spaces in data are trimmed.

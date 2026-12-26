@@ -1,0 +1,49 @@
+# SPDX-License-Identifier: Apache-2.0
+summary: >-
+  Enables or disables Windows optional features by the names DISM uses, such as TelnetClient or
+  Microsoft-Windows-Subsystem-Linux. The task reads the state of every feature first and runs DISM only for the
+  features that are not yet in the wanted state; a feature waiting for a restart counts as done. It never
+  restarts the machine; it reports when a restart is needed.
+needs: >-
+  A Windows agent running as administrator (also for checkOnly, as DISM reads feature states only then), with
+  dism.exe. A source folder, when given, must hold the feature files.
+outputs:
+  changed: true when a feature was enabled or disabled (or, with checkOnly, would have been); false otherwise.
+  rebootRequired: true when a named feature waits for a restart, or DISM said the change needs one; false otherwise.
+examples:
+  - title: Enable a feature
+    description: Turn on the Telnet client.
+    yaml: |
+      steps:
+        - task: WinOptionalFeature@1
+          name: telnet
+          inputs:
+            name: TelnetClient
+        - script: echo "changed=$(telnet.changed) rebootRequired=$(telnet.rebootRequired)"
+  - title: Enable several features from a local source
+    description: Turn on features and the parents they need on a machine with no internet access.
+    yaml: |
+      steps:
+        - task: WinOptionalFeature@1
+          name: wsl
+          inputs:
+            name: |
+              Microsoft-Windows-Subsystem-Linux
+              VirtualMachinePlatform
+            includeParent: true
+            source: \\files.example.test\sources\sxs
+  - title: Check that a feature is off
+    description: Report whether a feature would need disabling, changing nothing.
+    yaml: |
+      steps:
+        - task: WinOptionalFeature@1
+          name: smb1
+          inputs:
+            name: SMB1Protocol
+            state: absent
+            checkOnly: true
+notes:
+  - A name that is not an optional feature of the machine fails the step before anything changes.
+  - includeParent and source are used only when enabling.
+  - For Windows Server roles by their Server Manager names, such as Web-Server, use WinFeature instead.
+  - A second run reports changed=false; rebootRequired stays true until the machine restarts.

@@ -1,0 +1,45 @@
+# SPDX-License-Identifier: Apache-2.0
+summary: >-
+  Reads the docker CLI contexts of the agent's user with docker context ls and docker context inspect, and
+  changes nothing. For each context it gives the daemon address and the TLS settings in the same form as the
+  dockerHost, tls, validateCerts, caPath, clientCert and clientKey inputs of the other Docker tasks, so a later
+  step can see which daemon a context points at.
+needs: >-
+  The docker CLI on PATH. No daemon is contacted. The step is refused when the agent's DOCKER_HOST names an
+  ssh:// host. Runs on Linux and Windows.
+outputs:
+  changed: Always false. The task only reads.
+  currentContextName: The name of the context the docker CLI uses now, or cliContext when given. Empty when the CLI marks none as current.
+  count: The number of contexts in the result, as a number.
+  resultFile: The path of a JSON file in the job's temp folder with the same result as json, readable by later steps of the same job. Always set when the step passes.
+  json: A JSON object with contexts, a list of objects with name, current, description, metaPath, tlsPath and config (dockerHost, tls, validateCerts, caPath, clientCert, clientKey), and currentContextName. Not set when it is over 16 KiB; then read resultFile.
+examples:
+  - title: List every context
+    description: The common case, to see which daemons the agent's user can reach.
+    yaml: |
+      steps:
+        - task: DockerContextInfo@1
+          name: contexts
+        - script: echo "current $(contexts.currentContextName) of $(contexts.count)"
+  - title: Read only the current context
+    description: Read the one context the docker CLI would use.
+    yaml: |
+      steps:
+        - task: DockerContextInfo@1
+          name: now
+          inputs:
+            onlyCurrent: true
+        - bash: cat "$(now.resultFile)"
+  - title: Read one context by name
+    description: Fail the step when the named context does not exist.
+    yaml: |
+      steps:
+        - task: DockerContextInfo@1
+          name: build
+          inputs:
+            name: build-host
+notes:
+  - The daemon address leaves out any user part and query of the URL. An address the parser cannot read that holds an @ shows as (hidden).
+  - TLS files are named by path only. The task never opens them, so no key or certificate reaches the result.
+  - The built-in default context has no metaPath, tlsPath or file paths.
+  - The inputs name and onlyCurrent cannot be used together. checkOnly makes no difference.

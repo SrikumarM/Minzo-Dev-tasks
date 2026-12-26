@@ -1,0 +1,62 @@
+# SPDX-License-Identifier: Apache-2.0
+summary: >-
+  Unpacks an archive from the repository, the machine or a URL into an existing folder. The kind of archive is
+  read from its first bytes, each entry is compared with what is already in the folder, and only entries that
+  differ are written. Entries whose path or link target would leave the folder are refused before anything is
+  written, and an archive too large for the free space is refused too. A creates path skips the step entirely.
+needs: >-
+  Nothing beyond the agent; xz for .tar.xz and zstd for .tar.zst. Root to set owner or to write where the agent
+  user cannot.
+outputs:
+  changed: true when an entry was written, or a mode, owner, group or attribute changed (or, with checkOnly, would have); false otherwise.
+  dest: The folder extracted into, as given in dest.
+  extractedCount: How many entries were written, as a number. 0 when nothing differed or creates skipped the step.
+  files: With listFiles, the entries extracted or kept, as a JSON list of paths inside the archive, with / at the end of folders. Not set without listFiles, nor when the list is over 16 KiB.
+  resultFile: With listFiles and a list over 16 KiB, the path of a JSON file in the job's temporary folder with the list. Not set otherwise.
+examples:
+  - title: Unpack a release download
+    description: Downloads and extracts a release once, skipping the step when its marker exists.
+    yaml: |
+      steps:
+        - task: LinuxUnarchive@1
+          name: rel
+          inputs:
+            src: https://downloads.example.com/app/app-2.4.0.tar.gz
+            remoteSrc: true
+            dest: /srv/app/releases/2.4.0
+            creates: /srv/app/releases/2.4.0/bin/app
+            owner: app
+            group: app
+        - script: echo "wrote $(rel.extractedCount) entries into $(rel.dest)"
+  - title: Only the config from a repository zip
+    description: Extracts the conf folder of an archive in the checked-out repository, and lists what it took.
+    yaml: |
+      steps:
+        - checkout: self
+        - task: LinuxUnarchive@1
+          name: conf
+          inputs:
+            src: build/bundle.zip
+            dest: /etc/app
+            include: conf/*
+            mode: u=rwX,g=rX,o=
+            listFiles: true
+        - script: echo '$(conf.files)'
+  - title: Preview an update
+    description: Reports what extracting would change, keeping files that were edited later.
+    yaml: |
+      steps:
+        - task: LinuxUnarchive@1
+          inputs:
+            src: /srv/downloads/site.tar.zst
+            remoteSrc: true
+            dest: /var/www/site
+            keepNewer: true
+            checkOnly: true
+notes:
+  - dest must be an existing folder, not the root folder.
+  - A URL src needs remoteSrc true. checkOnly still downloads it to compare.
+  - include and exclude cannot both be set.
+  - Use the symbolic X form for mode, such as u=rwX,g=rX,o=, when the archive holds folders.
+  - Entries that would leave dest fail the step before anything is written.
+  - A second run with the same archive reports changed=false.
