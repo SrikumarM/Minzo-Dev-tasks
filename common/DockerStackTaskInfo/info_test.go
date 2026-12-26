@@ -112,7 +112,7 @@ func TestDaemonInputsReachTheCLI(t *testing.T) {
 	if _, err := try(t, f, map[string]string{"NAME": "app", "DOCKERHOST": "tcp://10.0.0.5:2376", "TLS": "true", "DEBUG": "true"}); err != nil {
 		t.Fatal(err)
 	}
-	if got := f.Calls[0]; got != "--host=tcp://10.0.0.5:2376 --tls --debug stack ps --no-trunc --format={{json .}} -- app" {
+	if got := f.Calls[0]; got != "--host=tcp://10.0.0.5:2376 --tls --tlscacert= --debug stack ps --no-trunc --format={{json .}} -- app" {
 		t.Errorf("call %q", got)
 	}
 }

@@ -437,7 +437,7 @@ func TestDaemonInputsReachTheCLI(t *testing.T) {
 	if _, _, err := try(t, s, map[string]string{"NAME": "db", "DATA": "x", "DOCKERHOST": "tcp://10.0.0.5:2376", "TLS": "true", "TIMEOUT": "60"}, false); err != nil {
 		t.Fatal(err)
 	}
-	if got := s.f.Changes[0]; !strings.HasPrefix(got, "--host=tcp://10.0.0.5:2376 --tls "+kind+" create ") || s.f.Last.Timeout.Seconds() != 60 {
+	if got := s.f.Changes[0]; !strings.HasPrefix(got, "--host=tcp://10.0.0.5:2376 --tls --tlscacert= "+kind+" create ") || s.f.Last.Timeout.Seconds() != 60 {
 		t.Errorf("changes %q timeout %v", got, s.f.Last.Timeout)
 	}
 }

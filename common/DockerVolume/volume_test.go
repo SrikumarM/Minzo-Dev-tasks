@@ -273,7 +273,7 @@ func TestDaemonInputsReachTheCLI(t *testing.T) {
 	if _, _, err := try(t, d, map[string]string{"VOLUMENAME": "data", "DOCKERHOST": "tcp://10.0.0.5:2376", "TLS": "true", "TIMEOUT": "60"}, false); err != nil {
 		t.Fatal(err)
 	}
-	if got := d.f.Changes[0]; got != "--host=tcp://10.0.0.5:2376 --tls volume create -- data" || d.f.Last.Timeout.Seconds() != 60 {
+	if got := d.f.Changes[0]; got != "--host=tcp://10.0.0.5:2376 --tls --tlscacert= volume create -- data" || d.f.Last.Timeout.Seconds() != 60 {
 		t.Errorf("changes %q timeout %v", got, d.f.Last.Timeout)
 	}
 }

@@ -93,7 +93,7 @@ func TestErrors(t *testing.T) {
 		t.Errorf("no CLI: %v", err)
 	}
 	f = fake(false)
-	if _, err := try(t, f, map[string]string{"NAME": "web", "DOCKERHOST": "tcp://10.0.0.5:2376", "TLS": "true"}); err != nil || f.Calls[0] != "--host=tcp://10.0.0.5:2376 --tls network inspect -- web" {
+	if _, err := try(t, f, map[string]string{"NAME": "web", "DOCKERHOST": "tcp://10.0.0.5:2376", "TLS": "true"}); err != nil || f.Calls[0] != "--host=tcp://10.0.0.5:2376 --tls --tlscacert= network inspect -- web" {
 		t.Errorf("daemon inputs: %v %q", err, f.Calls)
 	}
 }

@@ -560,7 +560,7 @@ func TestDiffHidesServiceValues(t *testing.T) {
 func TestOutputHidden(t *testing.T) {
 	d := newDaemon()
 	d.raw["app"] = `[{"ID":"k2l7x","Spec":{"Name":"app","Labels":{"team":"web","basicauth":"HASH1","hook":"https://u:URLPW@h/x","hook2":"https://h/x?sig=QSIG2"},
-"TaskTemplate":{"ContainerSpec":{"Image":"redis:7","Command":["redis-server","--requirepass","CMDPW"],"Args":["--db-password=ARGPW"],
+"TaskTemplate":{"ContainerSpec":{"Image":"redis:7","Command":["redis-server","--requirepass","CMDPW"],"Args":["ARGPW1","--db-password=ARGPW"],
 "Env":["A=ENVV"],"Labels":{"x.token":"CLTOK"},"Healthcheck":{"Test":["CMD-SHELL","curl -u a:HCPW http://h/"]},
 "Mounts":[{"Type":"volume","Target":"/d","VolumeOptions":{"Labels":{"pass":"VLPW"},"DriverConfig":{"Name":"local","Options":{"o":"addr=x,VOLPW"}}}}],
 "DNSConfig":{"Options":["ndots:2"]}},

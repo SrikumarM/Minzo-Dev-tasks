@@ -405,7 +405,7 @@ func TestDaemonFlags(t *testing.T) {
 	if _, _, err := try(t, d, map[string]string{"STATE": "inspect", "DOCKERHOST": "tcp://10.0.0.5:2376", "TLS": "true", "DEBUG": "true"}, false); err != nil {
 		t.Fatal(err)
 	}
-	if !strings.HasPrefix(d.f.Calls[0], "--host=tcp://10.0.0.5:2376 --tls --debug info") {
+	if !strings.HasPrefix(d.f.Calls[0], "--host=tcp://10.0.0.5:2376 --tls --tlscacert= --debug info") {
 		t.Errorf("calls %q", d.f.Calls)
 	}
 }

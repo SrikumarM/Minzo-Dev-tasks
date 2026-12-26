@@ -94,14 +94,14 @@ func TestOpenDefaults(t *testing.T) {
 	if got := strings.Join(f.Last.Argv, " "); got != "docker info" || f.Last.Timeout != 0 || c.dir != "" {
 		t.Errorf("argv %q timeout %v dir %q", got, f.Last.Timeout, c.dir)
 	}
-	// tls alone with the CLI's default host
+	// tls alone with the CLI's default host: an empty CA, as the CLI fails on a missing ~/.docker/ca.pem
 	setInputs(t, map[string]string{"tls": "true"})
 	c2, err := Open(f.Exec)
 	if err != nil {
 		t.Fatal(err)
 	}
 	c2.Read(cmdrun.Cmd{Argv: []string{"info"}})
-	if got := strings.Join(f.Last.Argv, " "); got != "docker --tls info" {
+	if got := strings.Join(f.Last.Argv, " "); got != "docker --tls --tlscacert= info" {
 		t.Errorf("argv %q", got)
 	}
 	// plain tls with a CA file: the CLI reads one even when it does not check the daemon

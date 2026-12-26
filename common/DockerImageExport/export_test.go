@@ -313,7 +313,7 @@ func TestDaemonInputsReachTheCLI(t *testing.T) {
 	if _, _, err := try(t, d, map[string]string{"NAMES": "app", "PATH": p, "DOCKERHOST": "tcp://10.0.0.5:2376", "TLS": "true", "TIMEOUT": "900"}, false); err != nil {
 		t.Fatal(err)
 	}
-	if got := d.f.Changes[0]; got != "--host=tcp://10.0.0.5:2376 --tls image save --output="+p+" -- app:latest" || d.f.Last.Timeout.Seconds() != 900 {
+	if got := d.f.Changes[0]; got != "--host=tcp://10.0.0.5:2376 --tls --tlscacert= image save --output="+p+" -- app:latest" || d.f.Last.Timeout.Seconds() != 900 {
 		t.Errorf("changes %q timeout %v", got, d.f.Last.Timeout)
 	}
 }

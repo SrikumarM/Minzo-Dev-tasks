@@ -106,7 +106,7 @@ func TestDaemonInputsReachTheCLI(t *testing.T) {
 	if _, err := try(t, f, map[string]string{"DOCKERHOST": "tcp://10.0.0.5:2376", "TLS": "true", "TIMEOUT": "30"}); err != nil {
 		t.Fatal(err)
 	}
-	if got := f.Calls[0]; got != "--host=tcp://10.0.0.5:2376 --tls stack ls --format={{json .}}" || f.Last.Timeout.Seconds() != 30 {
+	if got := f.Calls[0]; got != "--host=tcp://10.0.0.5:2376 --tls --tlscacert= stack ls --format={{json .}}" || f.Last.Timeout.Seconds() != 30 {
 		t.Errorf("call %q timeout %v", got, f.Last.Timeout)
 	}
 }

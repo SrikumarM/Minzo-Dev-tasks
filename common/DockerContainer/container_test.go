@@ -356,7 +356,7 @@ func TestDaemonInputsReachTheCLI(t *testing.T) {
 	if err == nil { // the nil reply gives no JSON for inspect
 		t.Fatal("want an inspect error")
 	}
-	if got := d.f.Calls[0]; got != "--host=tcp://10.0.0.5:2376 --tls container inspect -- web" || d.f.Last.Timeout.Seconds() != 60 {
+	if got := d.f.Calls[0]; got != "--host=tcp://10.0.0.5:2376 --tls --tlscacert= container inspect -- web" || d.f.Last.Timeout.Seconds() != 60 {
 		t.Errorf("call %q timeout %v", got, d.f.Last.Timeout)
 	}
 }

@@ -76,9 +76,9 @@ var userinfoRe = regexp.MustCompile(`://[^/\s]*@`)
 func userinfo(s string) bool { return userinfoRe.MatchString(s) }
 
 // clean hides, anywhere in v: every driver option value (Options and DriverOpts mappings: log, volume,
-// network and IPAM drivers), every Env value, every word of Args, Command and Healthcheck Test but a
-// first one that is a plain program name, label values that look like credentials or hold a URL user;
-// and it drops the user and query of every other URL.
+// network and IPAM drivers), every Env value, every word of Args (they follow the program), every word
+// of Command and Healthcheck Test but a first one that is a plain program name, label values that look
+// like credentials or hold a URL user; and it drops the user and query of every other URL.
 func clean(v any) {
 	switch x := v.(type) {
 	case map[string]any:
@@ -105,7 +105,7 @@ func clean(v any) {
 				}
 			case isList && (k == "Args" || k == "Command" || k == "Test"):
 				for i, w := range l {
-					if s := fmt.Sprint(w); i > 0 || strings.HasPrefix(s, "-") || sensitive(s, "") || userinfo(s) {
+					if s := fmt.Sprint(w); i > 0 || k == "Args" || strings.HasPrefix(s, "-") || sensitive(s, "") || userinfo(s) {
 						l[i] = "(hidden)"
 					}
 				}

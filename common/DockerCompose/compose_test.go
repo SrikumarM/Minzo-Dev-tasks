@@ -442,7 +442,7 @@ func TestEveryInputReachesTheCommand(t *testing.T) {
 	if _, log, err := try(t, d, in, false); err != nil {
 		t.Fatalf("%v\n%s", err, log)
 	}
-	want := "--host=tcp://10.0.0.5:2376 --tls compose --ansi=never --project-directory=" + dir + " --file=compose.yaml --file=over, ride.yml" +
+	want := "--host=tcp://10.0.0.5:2376 --tls --tlscacert= compose --ansi=never --project-directory=" + dir + " --file=compose.yaml --file=over, ride.yml" +
 		" --project-name=proj --env-file=a.env --env-file=/etc/b.env --profile=debug --profile=tools up --detach --pull=always --no-build" +
 		" --no-deps --renew-anon-volumes --remove-orphans --scale=db=0 --scale=web=3 --timeout=0 --wait --wait-timeout=90 --yes -- web db"
 	if len(d.f.Changes) != 1 || d.f.Changes[0] != want {

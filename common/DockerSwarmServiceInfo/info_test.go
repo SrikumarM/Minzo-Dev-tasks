@@ -95,7 +95,7 @@ func TestRun(t *testing.T) {
 // queries are hidden, in Spec and PreviousSpec alike.
 func TestCredentialsHidden(t *testing.T) {
 	svc := `[{"ID":"x1","Spec":{"Name":"web","Labels":{"team":"web","basicauth":"HASH1","hook":"https://u:URLPW@h/x","hook2":"https://h/x?sig=QSIG2"},
-"TaskTemplate":{"ContainerSpec":{"Image":"redis:7","Command":["redis-server","--requirepass","CMDPW"],"Args":["--db-password=ARGPW"],
+"TaskTemplate":{"ContainerSpec":{"Image":"redis:7","Command":["redis-server","--requirepass","CMDPW"],"Args":["ARGPW1","--db-password=ARGPW"],
 "Labels":{"x.token":"CLTOK"},"Healthcheck":{"Test":["CMD-SHELL","curl -u a:HCPW http://h/"]},
 "Mounts":[{"Type":"volume","Target":"/d","VolumeOptions":{"DriverConfig":{"Name":"local","Options":{"o":"addr=x,VOLPW"}}}}]},
 "PluginSpec":{"Env":["P=PLUGENV"]},"Networks":[{"Target":"n1","DriverOpts":{"k":"NETOPT"}}],
@@ -133,7 +133,7 @@ func TestErrors(t *testing.T) {
 		t.Errorf("no CLI: %v", err)
 	}
 	f = fake("")
-	if _, err := try(t, f, map[string]string{"NAME": "web", "DOCKERHOST": "tcp://10.0.0.5:2376", "TLS": "true"}); err != nil || f.Calls[0] != "--host=tcp://10.0.0.5:2376 --tls service inspect -- web" {
+	if _, err := try(t, f, map[string]string{"NAME": "web", "DOCKERHOST": "tcp://10.0.0.5:2376", "TLS": "true"}); err != nil || f.Calls[0] != "--host=tcp://10.0.0.5:2376 --tls --tlscacert= service inspect -- web" {
 		t.Errorf("daemon inputs: %v %q", err, f.Calls)
 	}
 }

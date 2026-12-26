@@ -368,7 +368,7 @@ func TestDaemonInputsReachTheCLI(t *testing.T) {
 	if _, _, err := try(t, d, map[string]string{"PLUGINNAME": "rexray/ebs:0.11", "DOCKERHOST": "tcp://10.0.0.5:2376", "TLS": "true", "TIMEOUT": "600"}, false); err != nil {
 		t.Fatal(err)
 	}
-	if got := d.f.Changes[0]; got != "--host=tcp://10.0.0.5:2376 --tls plugin install --disable -- rexray/ebs:0.11" || d.f.Last.Timeout.Seconds() != 600 {
+	if got := d.f.Changes[0]; got != "--host=tcp://10.0.0.5:2376 --tls --tlscacert= plugin install --disable -- rexray/ebs:0.11" || d.f.Last.Timeout.Seconds() != 600 {
 		t.Errorf("changes %q timeout %v", got, d.f.Last.Timeout)
 	}
 }

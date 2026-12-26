@@ -325,7 +325,7 @@ func TestDaemonInputsReachTheCLI(t *testing.T) {
 	if _, _, err := try(t, d, map[string]string{"NAME": "alpine", "DOCKERHOST": "tcp://10.0.0.5:2376", "TLS": "true", "TIMEOUT": "600"}, false); err != nil {
 		t.Fatal(err)
 	}
-	if got := d.f.Changes[0]; got != "--host=tcp://10.0.0.5:2376 --tls image pull -- alpine:latest" {
+	if got := d.f.Changes[0]; got != "--host=tcp://10.0.0.5:2376 --tls --tlscacert= image pull -- alpine:latest" {
 		t.Errorf("changes %q", got)
 	}
 	if d.f.Last.Timeout.Seconds() != 600 {

@@ -164,6 +164,9 @@ func Open(exec ExecFunc) (*Client, error) {
 		c.global = append(c.global, "--tlsverify")
 	} else if useTLS {
 		c.global = append(c.global, "--tls")
+		if files[0].data == nil { // else the CLI fails on a missing ~/.docker/ca.pem it would not use
+			c.global = append(c.global, "--tlscacert=")
+		}
 	}
 	for _, f := range files {
 		if f.data == nil {

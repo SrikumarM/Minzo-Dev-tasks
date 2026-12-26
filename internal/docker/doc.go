@@ -16,7 +16,8 @@
 //     value starting with -----BEGIN, such as a secret variable). Written 0600 as ca.pem, cert.pem and
 //     key.pem in a temp folder (MZ_TEMP, else the OS temp folder) that Close removes. clientCert and
 //     clientKey go together. Any of them turns TLS on. caPath works with plain tls too: the CLI reads a CA
-//     file even when it does not check it. TLS needs a tcp:// dockerHost when one is given. TLS without
+//     file even when it does not check it; without caPath plain tls passes an empty --tlscacert, as the
+//     CLI fails on a missing ~/.docker/ca.pem. TLS needs a tcp:// dockerHost when one is given. TLS without
 //     validateCerts logs one warning that the daemon's certificate is not checked.
 //     A clientKey given as text is masked first. Values never appear in an error.
 //   - apiVersion (string): auto (or empty) or a version such as 1.47, as DOCKER_API_VERSION.
