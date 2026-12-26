@@ -58,3 +58,4 @@ notes:
   - One taint per line as key=value with an effect after a colon, or key with an effect. The same key and effect twice is refused.
   - Errors show a taint line only up to its first =, never its value.
   - A missing node fails the step.
+  - A token over plain http is refused, for an http host with apiKey and for a token connection with an http URL, except to this machine (such as http://localhost).

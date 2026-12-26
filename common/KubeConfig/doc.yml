@@ -82,4 +82,4 @@ notes:
   - A file at path or dest that belongs to another user is refused and left as it is.
   - Tokens, passwords, key data, auth-provider config and exec env values in users are masked in the log. An error never shows a value.
   - Removing the current context with behavior remove also clears current-context, unless currentContext names a new one.
-  - Server and proxy URLs must be http, https or socks5 with no user name or password in them. A context must end up with a cluster and a user; a cluster with a server.
+  - Server and proxy URLs must be http, https or socks5 with no user name or password in them. A context must end up with a cluster and a user; a cluster with a server. A context whose user has a token or password and whose cluster server is plain http is refused when the step gives that context, cluster or user, except to this machine (such as http://localhost), as kubectl would send the login unencrypted. Such a context already in the file and not touched is left as it is.

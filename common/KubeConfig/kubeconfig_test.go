@@ -348,6 +348,42 @@ func TestBadFile(t *testing.T) {
 	}
 }
 
+// TestPlainHTTPLogin: a context this step touches that sends a token or password over plain http is refused,
+// except to this machine; one the step does not touch is left as it is.
+func TestPlainHTTPLogin(t *testing.T) {
+	httpCluster := strings.Replace(clusters, "https://127.0.0.1:6443", "http://10.0.0.1:8080", 1)
+	pwUser := "- name: admin\n  user:\n    username: u\n    password: pw-s3cret\n"
+	for _, in := range []map[string]string{
+		{"CLUSTERS": httpCluster, "USERS": users, "CONTEXTS": contexts},
+		{"CLUSTERS": httpCluster, "USERS": pwUser, "CONTEXTS": contexts},
+	} {
+		in["PATH"] = filepath.Join(t.TempDir(), "config")
+		if _, _, err := try(t, in, false); err == nil || !strings.Contains(err.Error(), "context k3s sends") || strings.Contains(err.Error(), "s3cret") {
+			t.Errorf("%v: %v", in, err)
+		}
+		if _, err := os.Stat(in["PATH"]); err == nil {
+			t.Errorf("%v: the file was written", in)
+		}
+	}
+	// Only the cluster changes to http: the context in the file links it to the token user.
+	p := filepath.Join(t.TempDir(), "config")
+	twice(t, map[string]string{"PATH": p, "CLUSTERS": clusters, "USERS": users, "CONTEXTS": contexts})
+	if _, _, err := try(t, map[string]string{"PATH": p, "CLUSTERS": httpCluster}, false); err == nil || !strings.Contains(err.Error(), "plain http") {
+		t.Errorf("cluster changed to http: %v", err)
+	}
+	// This machine is fine.
+	lo := strings.Replace(clusters, "https://127.0.0.1:6443", "http://localhost:8001", 1)
+	if _, _, err := try(t, map[string]string{"PATH": p, "CLUSTERS": lo}, false); err != nil {
+		t.Errorf("loopback: %v", err)
+	}
+	// An http context already in the file does not block an unrelated change.
+	os.WriteFile(p, []byte(`{"apiVersion":"v1","kind":"Config","clusters":[{"name":"k3s","cluster":{"server":"http://10.0.0.1:8080"}}],
+"users":[{"name":"admin","user":{"token":"s3cret-token"}}],"contexts":[{"name":"k3s","context":{"cluster":"k3s","user":"admin"}}]}`), 0o600)
+	if _, _, err := try(t, map[string]string{"PATH": p, "PREFERENCES": "colors: true"}, false); err != nil {
+		t.Errorf("unrelated change: %v", err)
+	}
+}
+
 func TestMerge(t *testing.T) {
 	got := merge(map[string]any{"a": map[string]any{"x": 1, "y": 2}, "b": []any{1}}, map[string]any{"a": map[string]any{"y": 3}, "b": []any{2}, "c": "n"})
 	if !jsonEqual(got, map[string]any{"a": map[string]any{"x": 1, "y": 3}, "b": []any{2}, "c": "n"}) {

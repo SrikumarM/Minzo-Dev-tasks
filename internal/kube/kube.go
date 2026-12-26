@@ -9,6 +9,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net"
 	"net/url"
 	"os"
 	"os/exec"
@@ -185,7 +186,7 @@ func Open(exec ExecFunc) (*Client, error) {
 		case "token":
 			caText := first(get("DATA_CACERT"), get("AUTH_CACERT"))
 			ins := strings.EqualFold(first(get("DATA_INSECURE"), get("AUTH_INSECURE")), "true")
-			if err := checkServer("the URL of the connection "+conn, get("URL")); err != nil {
+			if err := checkServer("the URL of the connection "+conn, get("URL"), true); err != nil {
 				return nil, err
 			}
 			if get("AUTH_TOKEN") == "" {
@@ -203,7 +204,7 @@ func Open(exec ExecFunc) (*Client, error) {
 			return nil, fmt.Errorf("the connection %s has the auth scheme %s; a kubernetes connection holds a kubeconfig or a token", conn, scheme)
 		}
 	case host != "":
-		if err := checkServer("the input host", host); err != nil {
+		if err := checkServer("the input host", host, apiKey != ""); err != nil {
 			return nil, err
 		}
 		kubeconfig, built = build(host, apiKey, ca, cert, key, insecure), true
@@ -263,8 +264,9 @@ func first(a, b string) string {
 	return b
 }
 
-// checkServer checks an API server URL.
-func checkServer(what, s string) error {
+// checkServer checks an API server URL; token says a token goes with it, which needs https unless the
+// server is this machine.
+func checkServer(what, s string, token bool) error {
 	u, err := url.Parse(s)
 	if err != nil || u.Host == "" || u.Scheme != "https" && u.Scheme != "http" || u.User != nil || control(s) || strings.Contains(s, " ") {
 		if !strings.Contains(s, "@") { // else it may hold a password
@@ -272,7 +274,20 @@ func checkServer(what, s string) error {
 		}
 		return fmt.Errorf("%s must be an http or https URL such as https://10.0.0.1:6443", what)
 	}
+	if token && PlainHTTP(u) {
+		return fmt.Errorf("%s %q is plain http: the token would cross the network unencrypted; use https (http only to this machine, such as http://localhost)", what, s)
+	}
 	return nil
+}
+
+// PlainHTTP says whether a credential sent to u would cross the network unencrypted: http to a host other
+// than this machine.
+func PlainHTTP(u *url.URL) bool {
+	if u.Scheme != "http" {
+		return false
+	}
+	ip := net.ParseIP(u.Hostname())
+	return !strings.EqualFold(u.Hostname(), "localhost") && (ip == nil || !ip.IsLoopback())
 }
 
 // build is a kubeconfig of one cluster, user and context, as JSON, which kubectl and helm read as YAML.

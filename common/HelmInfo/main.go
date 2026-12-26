@@ -118,8 +118,13 @@ func run(exec kube.ExecFunc) error {
 	if err != nil {
 		return err
 	}
-	if st.Values = json.RawMessage(values); strings.TrimSpace(values) == "null" || !json.Valid(st.Values) {
+	// helm prints null for a release given no values; JSON cut at 1 MiB stays null, as {} would say "no values".
+	switch st.Values = json.RawMessage(values); {
+	case strings.TrimSpace(values) == "null":
 		st.Values = json.RawMessage("{}")
+	case !json.Valid(st.Values):
+		task.Warning("helm get values gave no whole JSON, so the values are left out (null) of the result file")
+		st.Values = json.RawMessage("null")
 	}
 	if st.Manifest, err = get("manifest"); err != nil {
 		return err

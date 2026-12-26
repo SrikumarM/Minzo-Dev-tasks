@@ -10,6 +10,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -63,6 +64,9 @@ func (c *cluster) reply(argv []string) (cmdrun.Result, error) {
 			b, _ := os.ReadFile(p)
 			fi, _ := os.Stat(p)
 			c.copied, c.copiedMode = string(b), fi.Mode().Perm()
+		}
+		if n := len(argv); strings.HasPrefix(argv[n-2], "p1:") { // from_pod: kubectl writes the local side
+			os.WriteFile(filepath.Join(c.f.Last.Dir, argv[n-1]), []byte("from pod"), 0o644)
 		}
 		return cmdrun.Result{}, nil
 	}
@@ -139,7 +143,11 @@ func TestRun(t *testing.T) {
 					}
 					continue
 				}
-				if len(c.f.Changes) != 1 || c.f.Changes[0] != tc.argv || c.f.Last.Dir != tc.cmdDir || c.f.Last.Timeout != tc.timeout {
+				ran := c.f.Last.Dir
+				if tc.in["STATE"] == "from_pod" { // in a temp folder beside localPath
+					ran = filepath.Dir(ran)
+				}
+				if len(c.f.Changes) != 1 || c.f.Changes[0] != tc.argv || ran != tc.cmdDir || c.f.Last.Timeout != tc.timeout {
 					t.Errorf("changes %q dir %q timeout %v, want %q in %q, %v", c.f.Changes, c.f.Last.Dir, c.f.Last.Timeout, tc.argv, tc.cmdDir, tc.timeout)
 				}
 				if !strings.Contains(log, "variable=result;isOutput=true]copy ") {
@@ -260,6 +268,121 @@ func TestErrors(t *testing.T) {
 	if _, _, err := try(t, c, base, false); err == nil || !strings.Contains(err.Error(), "kubectl cp --namespace=ns1: exec: \"tar\"") {
 		t.Errorf("no tar in the pod: %v", err)
 	}
+}
+
+// TestFromPodStaged: a failed or cut copy from the pod leaves localPath as it was; a good one replaces it,
+// keeping its mode; an existing folder is copied into in place.
+func TestFromPodStaged(t *testing.T) {
+	dir := t.TempDir()
+	local := filepath.Join(dir, "got.conf")
+	in := map[string]string{"NAMESPACE": "ns1", "POD": "p1", "STATE": "from_pod", "REMOTEPATH": "/etc/app.conf", "LOCALPATH": local}
+	cut := func(c *cluster) {
+		c.f.Reply = func(argv []string) (cmdrun.Result, error) {
+			if argv[1] == "cp" {
+				os.WriteFile(filepath.Join(c.f.Last.Dir, argv[len(argv)-1]), []byte("par"), 0o644)
+				return cmdrun.Result{RC: -1, Stderr: "timed out"}, errors.New("timed out")
+			}
+			return c.reply(argv)
+		}
+	}
+	leftovers := func(what string) {
+		if l, _ := filepath.Glob(filepath.Join(dir, ".mz-*")); len(l) != 0 {
+			t.Errorf("%s: left %q", what, l)
+		}
+	}
+	// No file yet: a cut copy leaves none.
+	c := newCluster("app")
+	cut(c)
+	if _, _, err := try(t, c, in, false); err == nil {
+		t.Error("cut copy passed")
+	}
+	if _, err := os.Stat(local); !os.IsNotExist(err) {
+		t.Errorf("cut copy left localPath: %v", err)
+	}
+	leftovers("cut, new")
+	// An existing file keeps its content when the copy is cut, and its mode when it is replaced.
+	os.WriteFile(local, []byte("old"), 0o600)
+	os.Chmod(local, 0o600)
+	c = newCluster("app")
+	cut(c)
+	if _, _, err := try(t, c, in, false); err == nil {
+		t.Error("cut copy passed")
+	}
+	if b, _ := os.ReadFile(local); string(b) != "old" {
+		t.Errorf("cut copy changed localPath to %q", b)
+	}
+	leftovers("cut, existing")
+	if _, _, err := try(t, newCluster("app"), in, true); err != nil {
+		t.Fatal(err)
+	}
+	leftovers("checkOnly")
+	if _, _, err := try(t, newCluster("app"), in, false); err != nil {
+		t.Fatal(err)
+	}
+	fi, _ := os.Stat(local)
+	if b, _ := os.ReadFile(local); string(b) != "from pod" || runtime.GOOS != "windows" && fi.Mode().Perm() != 0o600 {
+		t.Errorf("replaced: %q mode %v", b, fi.Mode().Perm())
+	}
+	leftovers("good copy")
+	// A new file keeps the mode kubectl gave it; a new folder is moved in whole, or not at all when cut.
+	write := func(c *cluster, folder, fail bool) {
+		c.f.Reply = func(argv []string) (cmdrun.Result, error) {
+			if argv[1] != "cp" {
+				return c.reply(argv)
+			}
+			p := filepath.Join(c.f.Last.Dir, argv[len(argv)-1])
+			if folder {
+				os.Mkdir(p, 0o755)
+				p = filepath.Join(p, "a.txt")
+			}
+			os.WriteFile(p, []byte("x"), 0o600)
+			if fail {
+				return cmdrun.Result{RC: -1}, errors.New("timed out")
+			}
+			return cmdrun.Result{}, nil
+		}
+	}
+	newFile := filepath.Join(dir, "new.conf")
+	c = newCluster("app")
+	write(c, false, false)
+	if _, _, err := try(t, c, map[string]string{"NAMESPACE": "ns1", "POD": "p1", "STATE": "from_pod", "REMOTEPATH": "/etc/app.conf", "LOCALPATH": newFile}, false); err != nil {
+		t.Fatal(err)
+	}
+	if fi, err := os.Stat(newFile); err != nil || runtime.GOOS != "windows" && fi.Mode().Perm() != 0o600 {
+		t.Errorf("new file: %v %v", err, fi)
+	}
+	newDir := filepath.Join(dir, "newsite")
+	in = map[string]string{"NAMESPACE": "ns1", "POD": "p1", "STATE": "from_pod", "REMOTEPATH": "/tmp", "LOCALPATH": newDir}
+	c = newCluster("app")
+	write(c, true, true)
+	if _, _, err := try(t, c, in, false); err == nil {
+		t.Error("cut folder copy passed")
+	}
+	if _, err := os.Stat(newDir); !os.IsNotExist(err) {
+		t.Errorf("cut folder copy left localPath: %v", err)
+	}
+	c = newCluster("app")
+	write(c, true, false)
+	if _, _, err := try(t, c, in, false); err != nil {
+		t.Fatal(err)
+	}
+	if b, err := os.ReadFile(filepath.Join(newDir, "a.txt")); err != nil || string(b) != "x" {
+		t.Errorf("new folder: %v %q", err, b)
+	}
+	leftovers("new file and folder")
+	// An existing folder: kubectl copies into it where it is, so its other files stay.
+	site := filepath.Join(dir, "site")
+	os.Mkdir(site, 0o755)
+	os.WriteFile(filepath.Join(site, "keep.txt"), []byte("k"), 0o644)
+	c = newCluster("app")
+	if _, _, err := try(t, c, map[string]string{"NAMESPACE": "ns1", "POD": "p1", "STATE": "from_pod", "REMOTEPATH": "/tmp", "LOCALPATH": site}, false); err != nil ||
+		c.f.Last.Dir != dir {
+		t.Errorf("folder: %v dir %q", err, c.f.Last.Dir)
+	}
+	if _, err := os.Stat(filepath.Join(site, "keep.txt")); err != nil {
+		t.Errorf("folder lost a file: %v", err)
+	}
+	leftovers("folder")
 }
 
 // kubectl cp sends a link as a link, which the container could not follow: refused, as from_pod does.

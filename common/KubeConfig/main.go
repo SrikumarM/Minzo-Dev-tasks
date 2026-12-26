@@ -355,6 +355,9 @@ func run(r *task.Run) error {
 			}
 		}
 	}
+	if err := plainLogin(cfg, entries); err != nil {
+		return err
+	}
 	data, err := json.MarshalIndent(cfg, "", "  ")
 	if err != nil {
 		return fmt.Errorf("the kubeconfig cannot be written: %v", err)
@@ -385,6 +388,44 @@ func run(r *task.Run) error {
 	cc, _ := cfg["current-context"].(string)
 	task.SetOutput("dest", dest)
 	task.SetOutput("currentContext", cc)
+	return nil
+}
+
+// plainLogin refuses a context this step touches (its own entry, or its cluster's or user's) that would send
+// a token or password over plain http to another machine. The URL stays out of the error: one already in
+// the file may hold a password.
+func plainLogin(cfg map[string]any, entries [][]entry) error {
+	given := make([]map[string]bool, len(entries))
+	for i, es := range entries {
+		given[i] = map[string]bool{}
+		for _, e := range es {
+			given[i][e.name] = true
+		}
+	}
+	body := func(s section, name string) any {
+		l, _ := cfg[s.list].([]any)
+		if i := index(l, name); i >= 0 {
+			return dig(l[i], s.body)
+		}
+		return nil
+	}
+	contexts, _ := cfg["contexts"].([]any)
+	for _, it := range contexts {
+		name, _ := dig(it, "name").(string)
+		cl, _ := dig(it, "context", "cluster").(string)
+		us, _ := dig(it, "context", "user").(string)
+		if !given[0][cl] && !given[1][us] && !given[2][name] {
+			continue
+		}
+		server, _ := dig(body(sections[0], cl), "server").(string)
+		u, err := url.Parse(server)
+		if err != nil || !kube.PlainHTTP(u) {
+			continue
+		}
+		if user := body(sections[1], us); dig(user, "token") != nil || dig(user, "password") != nil {
+			return fmt.Errorf("the context %s sends the token or password of user %s over plain http, unencrypted: give cluster %s an https server (http only to this machine, such as http://localhost)", name, us, cl)
+		}
+	}
 	return nil
 }
 

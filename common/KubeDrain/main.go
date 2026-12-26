@@ -115,6 +115,9 @@ func run(r *task.Run, exec kube.ExecFunc) error {
 			return err
 		}
 		result = "node " + name + " " + state + "ed"
+		if r.CheckOnly { // nothing ran
+			result = "node " + name + " would be " + state + "ed"
+		}
 	default:
 		// kubectl's own dry run picks the pods and fails on the ones it cannot remove, before the node is cordoned.
 		res, err := c.Kubectl(cmdrun.Cmd{Argv: append(append([]string{}, args...), "--dry-run=client")})
@@ -136,6 +139,9 @@ func run(r *task.Run, exec kube.ExecFunc) error {
 			return err
 		}
 		result = fmt.Sprintf("node %s drained, %d pods removed", name, pods)
+		if r.CheckOnly {
+			result = fmt.Sprintf("node %s would be drained, %d pods to remove", name, pods)
+		}
 	}
 	task.SetOutput("result", result)
 	return nil

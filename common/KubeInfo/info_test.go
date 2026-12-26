@@ -201,9 +201,13 @@ func TestWait(t *testing.T) {
 	if _, sleeps, err := try(t, newStub(notReady), dep); err != nil || sleeps != 0 {
 		t.Errorf("no wait: %v %d", err, sleeps)
 	}
-	// An unknown kind does not wait.
-	if log, sleeps, err := try(t, newStub(reply{stderr: unknown}), map[string]string{"KIND": "Foo", "WAIT": "true"}); err != nil || sleeps != 0 || output(log, "apiFound") != "false" {
+	// A kind not served yet (its CRD not installed) is waited for like a missing object, then fails.
+	if _, sleeps, err := try(t, newStub(reply{stderr: unknown}), map[string]string{"KIND": "Foo", "WAIT": "true", "WAITTIMEOUT": "60", "WAITSLEEP": "10"}); err == nil ||
+		!strings.Contains(err.Error(), "waited 60 seconds: the cluster does not serve the kind Foo in v1") || sleeps != 6 {
 		t.Errorf("unknown kind wait: %v %d", err, sleeps)
+	}
+	if _, sleeps, err := try(t, newStub(reply{stderr: unknown}, notReady, ready), map[string]string{"KIND": "Deployment", "APIVERSION": "apps/v1", "NAME": "web", "WAIT": "true"}); err != nil || sleeps != 2 {
+		t.Errorf("kind served later: %v %d", err, sleeps)
 	}
 
 	condPod := func(status, reason string) reply {

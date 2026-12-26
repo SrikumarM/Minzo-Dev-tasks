@@ -68,6 +68,24 @@ func kubeconfigOf(t *testing.T, c *Client, f *Fake) (env []string, cfg map[strin
 	return f.Last.Env, cfg
 }
 
+// TestPlainHTTPLoopback: a token over http is fine to this machine, and http with no token anywhere.
+func TestPlainHTTPLoopback(t *testing.T) {
+	task.Out = io.Discard
+	for _, in := range []map[string]string{
+		{"host": "http://h:6443"},
+		{"host": "http://localhost:8001", "apiKey": "k"},
+		{"connection": "c", "MZ_CONNECTION_CONNECTION_SCHEME": "token", "MZ_CONNECTION_CONNECTION_AUTH_TOKEN": "T0KEN", "MZ_CONNECTION_CONNECTION_URL": "http://127.0.0.1:8001"},
+		{"connection": "c", "MZ_CONNECTION_CONNECTION_SCHEME": "token", "MZ_CONNECTION_CONNECTION_AUTH_TOKEN": "T0KEN", "MZ_CONNECTION_CONNECTION_URL": "http://[::1]:8001"},
+	} {
+		setInputs(t, in)
+		c, err := Open((&Fake{}).Exec)
+		if err != nil {
+			t.Errorf("%v: %v", in, err)
+		}
+		c.Close()
+	}
+}
+
 func TestTokenConnection(t *testing.T) {
 	var out bytes.Buffer
 	task.Out = &out
@@ -206,6 +224,10 @@ func TestOpenInvalid(t *testing.T) {
 		{with(conn, "MZ_CONNECTION_CONNECTION_SCHEME", ""), "did not reach the step"},
 		{with(conn, "MZ_CONNECTION_CONNECTION_AUTH_TOKEN", ""), "has no token"},
 		{with(conn, "MZ_CONNECTION_CONNECTION_URL", "ftp://h"), "URL of the connection"},
+		{with(conn, "MZ_CONNECTION_CONNECTION_URL", "http://10.0.0.1:6443"), "is plain http"},
+		{with(conn, "MZ_CONNECTION_CONNECTION_URL", "HTTP://10.0.0.1:6443"), "is plain http"},
+		{with(conn, "MZ_CONNECTION_CONNECTION_URL", "http://127.0.0.1.example.com:6443"), "is plain http"},
+		{map[string]string{"host": "http://h:6443", "apiKey": "S3CRETK"}, "is plain http"},
 		{with(conn, "MZ_CONNECTION_CONNECTION_SCHEME", "kubeconfig"), "has no kubeconfig"},
 		{map[string]string{"kubeconfig": "/no/such/config"}, "input kubeconfig"},
 		{map[string]string{"kubeconfig": "/"}, "input kubeconfig"},

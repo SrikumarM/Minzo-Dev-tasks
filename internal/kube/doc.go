@@ -17,7 +17,8 @@
 //   - host (string): the API server URL, with apiKey (string, a bearer token, masked), caCert, clientCert
 //     and clientKey (filePath: each a PEM file on the agent or the PEM text itself; clientCert and
 //     clientKey go together; a clientKey given as text is masked). Built into a 0600 kubeconfig as for a
-//     token connection.
+//     token connection. A token (apiKey, or a token connection's) over plain http is refused unless the
+//     server is this machine (PlainHTTP).
 //   - none of them: kubectl's and helm's own default (the agent user's ~/.kube/config, KUBECONFIG, or the
 //     in-cluster account).
 //

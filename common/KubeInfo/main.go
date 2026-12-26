@@ -153,10 +153,13 @@ func run(exec kube.ExecFunc) error {
 		if err != nil {
 			return err
 		}
-		if !apiFound || !wait {
+		if !wait {
 			break
 		}
 		why := notReady(items, cond)
+		if !apiFound { // its CRD may still be on the way
+			why = "the cluster does not serve the kind " + kind + " in " + version
+		}
 		if why == "" {
 			break
 		}

@@ -60,9 +60,9 @@ examples:
             connection: my-cluster
         - bash: tail -n 20 logs/app.log
 notes:
-  - checkOnly still reads the pod and checks paths in the container, but copies nothing.
-  - container may be empty only when the pod has one container.
+  - checkOnly still reads the pod and checks paths in the container, but copies nothing. container may be empty only when the pod has one container.
   - For to_pod a local link to a file is refused, and for from_pod a remotePath that is a link is refused, as kubectl would copy nothing useful. Links inside a copied folder are skipped.
   - copyTimeout stops a copy that runs longer, 300 seconds by default and 0 for no limit. It also bounds how much a container can write to the agent's disk.
-  - A relative localPath starts at the job's working folder. Its folder must exist for from_pod.
+  - A relative localPath starts at the job's working folder. Its folder must exist for from_pod, where kubectl writes into a temporary folder beside localPath, so a failed or timed-out copy leaves localPath as it was. A copied file then replaces localPath's content, keeping an existing file's mode and owner; a copied folder is moved there. A localPath that is already a folder is copied into in place, as replacing it would remove files the pod does not have, so a failed copy can leave part of it there.
+  - A token over plain http is refused, for an http host with apiKey and for a token connection with an http URL, except to this machine (such as http://localhost).
   - content keeps every space and line break exactly as given and cannot go with localPath.

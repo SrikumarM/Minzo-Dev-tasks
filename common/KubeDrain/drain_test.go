@@ -156,6 +156,14 @@ func TestRun(t *testing.T) {
 					if len(c.f.Changes) != 0 || c.cordoned != tc.cordoned || tc.change != "" && !strings.Contains(log, "Would ") {
 						t.Errorf("checkOnly changed something: %q\n%s", c.f.Changes, log)
 					}
+					// Nothing ran: the result says what would happen.
+					want := tc.result
+					if tc.change != "" {
+						want = strings.Replace(strings.Replace(want, "n1 ", "n1 would be ", 1), " removed", " to remove", 1)
+					}
+					if !strings.Contains(log, "variable=result;isOutput=true]"+want+"\n") {
+						t.Errorf("checkOnly: want result %q:\n%s", want, log)
+					}
 					continue
 				}
 				if want := []string{tc.change}; tc.change == "" && len(c.f.Changes) != 0 || tc.change != "" && !slices.Equal(c.f.Changes, want) {

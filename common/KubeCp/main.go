@@ -7,6 +7,7 @@ package main
 import (
 	"errors"
 	"fmt"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -17,6 +18,7 @@ import (
 	"minzo.dev/plugins/internal/cmdrun"
 	"minzo.dev/plugins/internal/kube"
 	"minzo.dev/plugins/internal/task"
+	"minzo.dev/plugins/internal/textfile"
 )
 
 func main() { task.Main(func(r *task.Run) error { return run(r, nil) }) }
@@ -173,7 +175,7 @@ func run(r *task.Run, exec kube.ExecFunc) error {
 		abs, _ := filepath.Abs(kc) // Dir moves kubectl, so a relative kubeconfig needs its full path; a later pair wins
 		cmd.Env = []string{"KUBECONFIG=" + abs}
 	}
-	var what string
+	var what, staged string // staged: where kubectl writes a from_pod copy before it is moved to localPath
 	switch {
 	case state == "from_pod":
 		ok, err := test("-e")
@@ -193,6 +195,17 @@ func run(r *task.Run, exec kube.ExecFunc) error {
 		}
 		cmd.Argv = append(cmd.Argv, podName+":"+remote, "."+string(filepath.Separator)+base)
 		what = "copy " + target + " to " + local
+		// A failed or timed-out copy must not leave a cut file at localPath: kubectl writes into a temp folder
+		// beside it, and the copy is moved in after. Not for an existing folder, which kubectl merges into:
+		// replacing it would remove the files the pod does not have.
+		if fi, err := os.Stat(filepath.Join(dir, base)); !r.CheckOnly && (err != nil || !fi.IsDir()) {
+			tmp, err := os.MkdirTemp(dir, ".mz-kubecp-*")
+			if err != nil {
+				return fmt.Errorf("make a temp folder beside localPath: %w", err)
+			}
+			defer os.RemoveAll(tmp)
+			cmd.Dir, staged = tmp, filepath.Join(tmp, base)
+		}
 	case content != "":
 		isDir, err := test("-d")
 		if err != nil {
@@ -225,6 +238,11 @@ func run(r *task.Run, exec kube.ExecFunc) error {
 	if _, err := c.KubectlRun(r, what, cmd); err != nil {
 		return err
 	}
+	if staged != "" {
+		if err := place(staged, filepath.Join(dir, base)); err != nil {
+			return fmt.Errorf("the copy from the pod is done, but it cannot be put at localPath %s: %w", local, err)
+		}
+	}
 	if content != "" {
 		// On Windows the temp file's 0600 does not reach the tar header, so the mode is set in the container.
 		chmod := cmdrun.Cmd{Argv: []string{"exec", "--namespace=" + ns, podName, "--container=" + container, "--", "chmod", "600", remote}}
@@ -234,4 +252,23 @@ func run(r *task.Run, exec kube.ExecFunc) error {
 	}
 	task.SetOutput("result", what)
 	return nil
+}
+
+// place moves the copy to path when nothing is there (keeping the mode kubectl gave it, umask included) or
+// it is a folder; else it writes the copied file's content to path through textfile, so an existing file
+// (or the file a link names, even a missing one) keeps its mode, owner and permissions.
+func place(staged, path string) error {
+	fi, err := os.Lstat(staged)
+	if err != nil {
+		return fmt.Errorf("kubectl wrote nothing: %w", err)
+	}
+	if _, err := os.Lstat(path); fi.IsDir() || errors.Is(err, fs.ErrNotExist) {
+		return os.Rename(staged, path)
+	}
+	f, err := os.Open(staged)
+	if err != nil {
+		return err
+	}
+	defer f.Close()
+	return textfile.WriteFrom(path, f)
 }

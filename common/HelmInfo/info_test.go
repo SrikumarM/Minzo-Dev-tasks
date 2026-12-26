@@ -231,6 +231,13 @@ func TestNullValuesAndFlags(t *testing.T) {
 	if c.f.Calls[0] != want || c.f.Calls[1] != "helm --kube-context=kind-mz get values web --namespace=apps --revision=3 --output=json" {
 		t.Errorf("calls %q", c.f.Calls)
 	}
+	// Values cut at 1 MiB are not JSON: null, not the {} of a release given no values.
+	c = newCluster(web)
+	c.values = `{"big":"` + strings.Repeat("x", 1<<20-8)
+	log, err = try(t, c, map[string]string{"RELEASENAME": "web", "RELEASENAMESPACE": "apps"})
+	if b, _ := os.ReadFile(output(log, "resultFile")); err != nil || !strings.Contains(string(b), `"values":null`) || !strings.Contains(log, "values are left out") {
+		t.Errorf("cut values: %v %.200s\n%.300s", err, b, log)
+	}
 	// A dot in the name is a literal dot in helm's filter.
 	c = newCluster(release{Name: "webxapp", Namespace: "apps", Revision: "3", Status: "deployed"})
 	log, err = try(t, c, map[string]string{"RELEASENAME": "web.app", "RELEASENAMESPACE": "apps"})
