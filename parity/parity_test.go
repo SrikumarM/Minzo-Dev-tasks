@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 // Package parity checks that each task has an input for every option of the module it copies.
-// The option lists are the .txt files in builtin/, windows/ and iis/; see README.md.
+// The option lists are the .txt files in builtin/, windows/, iis/, docker/ and kubernetes/; see README.md.
 package parity
 
 import (
@@ -21,9 +21,9 @@ const existingAtStart = 35
 
 var (
 	optionName = regexp.MustCompile(`^[a-z][A-Za-z0-9]*$`)
-	taskName   = regexp.MustCompile(`^(Linux|Win|Play)[A-Z][A-Za-z0-9]*$`)
+	taskName   = regexp.MustCompile(`^(Linux|Win|Play|Docker|Kube|Helm)[A-Z][A-Za-z0-9]*$`)
 	// taskPrefix is the task name prefix each list folder allows.
-	taskPrefix = map[string][]string{"builtin": {"Linux", "Play"}, "windows": {"Win", "Play"}, "iis": {"WinIis"}}
+	taskPrefix = map[string][]string{"builtin": {"Linux", "Play"}, "windows": {"Win", "Play"}, "iis": {"WinIis"}, "docker": {"Docker"}, "kubernetes": {"Kube", "Helm"}}
 )
 
 // list is one parsed .txt file.
