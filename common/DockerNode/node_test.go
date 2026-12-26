@@ -26,12 +26,19 @@ type daemon struct {
 }
 
 func newDaemon() *daemon {
-	n := &node{}
-	n.Spec.Labels = map[string]string{"zone": "a", "disk": "ssd", "old": "1"}
-	n.Spec.Role, n.Spec.Availability = "worker", "active"
-	d := &daemon{nodes: map[string]*node{"node-1": n}}
+	d := &daemon{nodes: map[string]*node{}}
+	d.add("node-1", "abc", "node-1")
 	d.f.Reply = d.reply
 	return d
+}
+
+// add adds a worker node under key with the ID and the hostname it reports.
+func (d *daemon) add(key, id, host string) {
+	n := &node{ID: id}
+	n.Description.Hostname = host
+	n.Spec.Labels = map[string]string{"zone": "a", "disk": "ssd", "old": "1"}
+	n.Spec.Role, n.Spec.Availability = "worker", "active"
+	d.nodes[key] = n
 }
 
 func fail(msg string) (cmdrun.Result, error) {
@@ -45,19 +52,33 @@ func (d *daemon) reply(args []string) (cmdrun.Result, error) {
 	for len(args) > 0 && strings.HasPrefix(args[0], "--") { // global flags
 		args = args[1:]
 	}
-	name := args[len(args)-1]
-	host := name
-	n, ok := d.nodes[name]
-	if !ok && strings.HasPrefix("abc", name) { // as the daemon: node-1's ID abc, or a prefix of it
-		host = "node-1"
-		n, ok = d.nodes[host]
+	if strings.Join(args[:2], " ") == "node ls" {
+		var lines []string
+		for _, k := range slices.Sorted(maps.Keys(d.nodes)) {
+			b, _ := json.Marshal(map[string]any{"ID": d.nodes[k].ID, "Hostname": d.nodes[k].Description.Hostname, "Status": "Ready"})
+			lines = append(lines, string(b))
+		}
+		return cmdrun.Result{Stdout: strings.Join(lines, "\n") + "\n"}, nil
 	}
-	if !ok {
+	name := args[len(args)-1]
+	var n *node
+	for _, match := range []func(*node) bool{ // as the daemon: full ID, then hostname, then ID prefix
+		func(x *node) bool { return x.ID == name },
+		func(x *node) bool { return x.Description.Hostname == name },
+		func(x *node) bool { return strings.HasPrefix(x.ID, name) },
+	} {
+		for _, k := range slices.Sorted(maps.Keys(d.nodes)) {
+			if n == nil && match(d.nodes[k]) {
+				n = d.nodes[k]
+			}
+		}
+	}
+	if n == nil {
 		return fail("Error response from daemon: node " + name + " not found")
 	}
 	switch strings.Join(args[:2], " ") {
 	case "node inspect":
-		b, _ := json.Marshal([]any{map[string]any{"ID": "abc", "Spec": n.Spec, "Description": map[string]any{"Hostname": host}}})
+		b, _ := json.Marshal([]any{map[string]any{"ID": n.ID, "Spec": n.Spec, "Description": map[string]any{"Hostname": n.Description.Hostname}}})
 		return cmdrun.Result{Stdout: string(b)}, nil
 	case "node update":
 		labels := maps.Clone(n.Spec.Labels)
@@ -116,7 +137,7 @@ func TestRun(t *testing.T) {
 			"node update --label-add=new=x --label-rm=disk --label-rm=old -- abc", "new=x,zone=a", ""},
 		{"replace with none removes all", map[string]string{"HOSTNAME": "node-1", "LABELSSTATE": "replace"},
 			"node update --label-rm=disk --label-rm=old --label-rm=zone -- abc", "", ""},
-		{"drain and promote", map[string]string{"HOSTNAME": "node-1", "AVAILABILITY": "drain", "ROLE": "manager"},
+		{"drain and promote", map[string]string{"HOSTNAME": "abc", "AVAILABILITY": "drain", "ROLE": "manager"},
 			"node update --availability=drain --role=manager -- abc", "disk=ssd,old=1,zone=a", ""},
 		{"empty value", map[string]string{"HOSTNAME": "node-1", "LABELS": "flag="}, "node update --label-add=flag= -- abc", "disk=ssd,flag=,old=1,zone=a", ""},
 		{"missing node", map[string]string{"HOSTNAME": "node-9", "ROLE": "manager"}, "", "disk=ssd,old=1,zone=a", "not in the swarm"},
@@ -159,6 +180,51 @@ func TestRun(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+// A node picks its own hostname: promoting needs the full ID, and a hostname two nodes claim changes nothing.
+func TestHostnameIsNotIdentity(t *testing.T) {
+	for _, tc := range []struct {
+		name  string
+		setup func(*daemon)
+		in    map[string]string
+		err   string
+	}{
+		{"promote by hostname", nil, map[string]string{"HOSTNAME": "node-1", "ROLE": "manager"}, "needs the node named by its full ID"},
+		{"promote by a hostname that looks like an ID", func(d *daemon) { d.add("spoof", "zzz", "def123") },
+			map[string]string{"HOSTNAME": "def123", "ROLE": "manager"}, "needs the node named by its full ID"},
+		{"two nodes claim the hostname", func(d *daemon) { d.add("spoof", "zzz", "node-1") },
+			map[string]string{"HOSTNAME": "node-1", "LABELS": "zone=b"}, "2 nodes report the hostname node-1"},
+		{"a hostname matches no node", nil, map[string]string{"HOSTNAME": "node-9", "LABELS": "zone=b"}, "not in the swarm"},
+	} {
+		for _, checkOnly := range []bool{true, false} {
+			d := newDaemon()
+			if tc.setup != nil {
+				tc.setup(d)
+			}
+			r, _, err := try(t, d, tc.in, checkOnly)
+			if err == nil || !strings.Contains(err.Error(), tc.err) || r.Changed || len(d.f.Changes) != 0 {
+				t.Errorf("%s: %v changed %v changes %q", tc.name, err, r.Changed, d.f.Changes)
+			}
+		}
+	}
+	// The full ID promotes even when another node claims the same hostname, and only that node changes.
+	d := newDaemon()
+	d.add("spoof", "zzz", "node-1")
+	if _, _, err := try(t, d, map[string]string{"HOSTNAME": "zzz", "ROLE": "manager"}, false); err != nil ||
+		strings.Join(d.f.Changes, "|") != "node update --role=manager -- zzz" || d.nodes["node-1"].Spec.Role != "worker" {
+		t.Errorf("by full ID: %v %q", err, d.f.Changes)
+	}
+}
+
+// A label value that looks like a credential, or holds a URL user, is hidden in the node output.
+func TestOutputHidesLabels(t *testing.T) {
+	d := newDaemon()
+	d.nodes["node-1"].Spec.Labels = map[string]string{"zone": "a", "db.password": "LBLPW", "hook": "https://u:URLPW@h/", "hook2": "https://h/x?sig=QSIG2"}
+	_, log, err := try(t, d, map[string]string{"HOSTNAME": "node-1"}, false)
+	if err != nil || strings.Contains(log, "LBLPW") || strings.Contains(log, "URLPW") || strings.Contains(log, "QSIG2") || !strings.Contains(log, `"zone":"a"`) {
+		t.Errorf("%v\n%s", err, log)
 	}
 }
 

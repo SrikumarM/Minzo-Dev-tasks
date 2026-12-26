@@ -60,7 +60,7 @@ func outVar(log, name string) string {
 	return m[1]
 }
 
-const upd = "service update --detach --with-registry-auth --no-resolve-image "
+const upd = "service update --detach --no-resolve-image "
 
 func TestRun(t *testing.T) {
 	base := map[string]string{"NAME": "app", "IMAGE": "nginx:1.27"}
@@ -92,7 +92,7 @@ func TestRun(t *testing.T) {
 		changes   string // "*" only checks a change was made
 		again     bool   // a second run changes nothing
 	}{
-		{"create", nil, base, false, "service create --detach --with-registry-auth --name=app --no-resolve-image -- nginx:1.27", true},
+		{"create", nil, base, false, "service create --detach --name=app --no-resolve-image -- nginx:1.27", true},
 		{"create, checkOnly", nil, base, true, "", false},
 		{"create with every option", nil, all, false, "*", true},
 		{"same, kept", func(t *testing.T, d *daemon) { seed(t, d, all) }, all, false, "", true},
@@ -106,7 +106,7 @@ func TestRun(t *testing.T) {
 		{"replicas", func(t *testing.T, d *daemon) { seed(t, d, base) }, w("REPLICAS", "3"), false, upd + "--replicas=3 -- app", true},
 		{"replicas -1 leaves it", func(t *testing.T, d *daemon) { seed(t, d, w("REPLICAS", "4")) }, w("REPLICAS", "-1"), false, "", true},
 		{"mode recreates", func(t *testing.T, d *daemon) { seed(t, d, w("REPLICAS", "2")) }, w("MODE", "global"), false,
-			"service rm -- app|service create --detach --with-registry-auth --name=app --no-resolve-image --mode=global -- nginx:1.27", true},
+			"service rm -- app|service create --detach --name=app --no-resolve-image --mode=global -- nginx:1.27", true},
 		{"published port moves", func(t *testing.T, d *daemon) {
 			seed(t, d, w("PUBLISH", "[{publishedPort: 8080, targetPort: 80}, {publishedPort: 9000, targetPort: 9000}]"))
 		},
@@ -120,7 +120,7 @@ func TestRun(t *testing.T) {
 			w("NETWORKS", "[web, {name: backend, aliases: [b]}]"), false,
 			upd + "--network-rm=netweb000001 --network-rm=netback00002 --network-add=name=netweb000001 --network-add=name=netback00002,alias=b -- app", true},
 		{"network with capitals", func(t *testing.T, d *daemon) { d.nets["Front"] = "netfront0003" }, w("NETWORKS", "[{name: Front, aliases: [Api]}]"), false,
-			"service create --detach --with-registry-auth --name=app --no-resolve-image --network=name=netfront0003,alias=api -- nginx:1.27", true},
+			"service create --detach --name=app --no-resolve-image --network=name=netfront0003,alias=api -- nginx:1.27", true},
 		{"networks [] removes them", func(t *testing.T, d *daemon) { seed(t, d, w("NETWORKS", "[web]")) }, w("NETWORKS", "[]"), false, upd + "--network-rm=netweb000001 -- app", true},
 		{"two ports on one target, one goes", func(t *testing.T, d *daemon) {
 			seed(t, d, w("PUBLISH", "[{publishedPort: 8080, targetPort: 80}, {publishedPort: 8081, targetPort: 80}]"))
@@ -128,7 +128,7 @@ func TestRun(t *testing.T) {
 			upd + "--publish-rm=target=80,protocol=tcp,mode=ingress -- app|" + upd + "--publish-add=published=8080,target=80,protocol=tcp,mode=ingress -- app", true},
 		{"duplicate constraint", func(t *testing.T, d *daemon) { seed(t, d, w("PLACEMENT", "{constraints: [a==b]}")) }, w("PLACEMENT", "{constraints: [a==b, a==b]}"), false, "", true},
 		{"job replicas recreate", func(t *testing.T, d *daemon) { seed(t, d, w("MODE", "replicated-job", "REPLICAS", "2")) }, w("MODE", "replicated-job", "REPLICAS", "3"), false,
-			"service rm -- app|service create --detach --with-registry-auth --name=app --no-resolve-image --mode=replicated-job --replicas=3 -- nginx:1.27", true},
+			"service rm -- app|service create --detach --name=app --no-resolve-image --mode=replicated-job --replicas=3 -- nginx:1.27", true},
 		{"network by ID kept", func(t *testing.T, d *daemon) { seed(t, d, w("NETWORKS", "web")) }, w("NETWORKS", "[netweb000001]"), false, "", true},
 		{"label value", func(t *testing.T, d *daemon) { seed(t, d, w("LABELS", "a=1\nb=2")) }, w("LABELS", "a=2"), false, upd + "--label-rm=b --label-add=a=2 -- app", true},
 		{"sysctl", func(t *testing.T, d *daemon) { seed(t, d, w("SYSCTLS", "a=1")) }, w("SYSCTLS", "a=2\nb=1"), false, upd + "--sysctl-add=a=2 --sysctl-add=b=1 -- app", true},
@@ -161,18 +161,18 @@ func TestRun(t *testing.T) {
 		{"command and args", func(t *testing.T, d *daemon) { seed(t, d, w("COMMAND", "a b", "ARGS", "c")) }, w("COMMAND", "[a, 'b c']", "ARGS", "x 'y z'"), false,
 			upd + "--entrypoint='a' 'b c' --args='x' 'y z' -- app", true},
 		{"command as args", nil, w("COMMAND", "serve --port 80", "COMMANDASARGS", "true"), false,
-			"service create --detach --with-registry-auth --name=app --no-resolve-image -- nginx:1.27 serve --port 80", true},
+			"service create --detach --name=app --no-resolve-image -- nginx:1.27 serve --port 80", true},
 		{"scalars", func(t *testing.T, d *daemon) { seed(t, d, base) }, w("USER", "app", "INIT", "false", "TTY", "true", "ENDPOINTMODE", "dnsrr"), false,
 			upd + "--user=app --endpoint-mode=dnsrr --init=false --tty=true -- app", true},
 		{"vip is the default", func(t *testing.T, d *daemon) { seed(t, d, base) }, w("ENDPOINTMODE", "vip"), false, "", true},
 		{"force update", func(t *testing.T, d *daemon) { seed(t, d, base) }, w("FORCEUPDATE", "true"), false, upd + "--force -- app", false},
 		{"resolve image", func(t *testing.T, d *daemon) { seed(t, d, base); d.digest = "sha256:d1" }, w("IMAGE", "nginx:2", "RESOLVEIMAGE", "true"), false,
-			"service update --detach --with-registry-auth --image=nginx:2 -- app", true},
+			"service update --detach --image=nginx:2 -- app", true},
 		{"resolve image, tag moved", func(t *testing.T, d *daemon) {
 			d.digest = "sha256:d1"
 			seed(t, d, w("RESOLVEIMAGE", "true"))
 			d.digest = "sha256:d2"
-		}, w("RESOLVEIMAGE", "true"), false, "service update --detach --with-registry-auth --image=nginx:1.27 -- app", true},
+		}, w("RESOLVEIMAGE", "true"), false, "service update --detach --image=nginx:1.27 -- app", true},
 		{"absent", func(t *testing.T, d *daemon) { seed(t, d, base) }, map[string]string{"NAME": "app", "STATE": "absent"}, false, "service rm -- app", true},
 		{"absent, checkOnly", func(t *testing.T, d *daemon) { seed(t, d, base) }, map[string]string{"NAME": "app", "STATE": "absent"}, true, "", false},
 		{"absent, missing", nil, map[string]string{"NAME": "app", "STATE": "absent"}, false, "", true},
@@ -444,6 +444,144 @@ func TestDiffAndCheckOnly(t *testing.T) {
 	}
 	if outVar(log, "changes") != task.Escape(`["replicas"]`) || outVar(log, "rebuilt") != "false" {
 		t.Errorf("outputs\n%s", log)
+	}
+}
+
+// The agent user's registry login goes to the daemon only when withRegistryAuth asks for it.
+func TestRegistryAuthOptIn(t *testing.T) {
+	d := newDaemon()
+	in := map[string]string{"NAME": "app", "IMAGE": "nginx:1.27"}
+	if _, _, err := try(t, d, in, false); err != nil || strings.Contains(changes(d), "registry-auth") {
+		t.Errorf("default create: %v %q", err, changes(d))
+	}
+	in["WITHREGISTRYAUTH"], in["IMAGE"] = "true", "nginx:2"
+	if _, _, err := try(t, d, in, false); err != nil || changes(d) != "service update --detach --with-registry-auth --no-resolve-image --image=nginx:2 -- app" {
+		t.Errorf("update: %v %q", err, changes(d))
+	}
+	d = newDaemon()
+	if _, _, err := try(t, d, in, false); err != nil || !strings.HasPrefix(changes(d), "service create --detach --with-registry-auth --name=app") {
+		t.Errorf("create: %v %q", err, changes(d))
+	}
+}
+
+// A credential the task masks but must put on the CLI's command line gives one warning per input, only
+// when it is really sent.
+func TestArgvWarning(t *testing.T) {
+	const warn = ": the value is on the docker command line, where other local users can see it in the process list"
+	d := newDaemon()
+	in := map[string]string{"NAME": "app", "IMAGE": "x", "LOGGING": "{driver: splunk, options: {splunk-token: tok-123456, splunk-url: 'https://h', auth-note: ''}}",
+		"MOUNTS":   `[{source: share, target: /s, type: volume, driverConfig: {name: local, options: {o: 'user=u,password=hun"ter2-pw'}}}]`,
+		"NETWORKS": "[{name: web, options: {token: abcd1234}}]"}
+	if _, log, _ := try(t, d, in, true); strings.Contains(log, warn) {
+		t.Errorf("check-only warned:\n%s", log)
+	}
+	_, log, err := try(t, d, in, false)
+	if err != nil || strings.Count(log, "logging"+warn) != 1 || strings.Count(log, "mounts"+warn) != 1 || strings.Count(log, "networks"+warn) != 1 {
+		t.Errorf("create: %v\n%s", err, log)
+	}
+	// A blank credential-like option is on no command line: no warning.
+	if _, log, err = try(t, newDaemon(), map[string]string{"NAME": "app", "IMAGE": "x", "LOGGING": "{driver: splunk, options: {splunk-token: ''}}"}, false); err != nil || strings.Contains(log, warn) {
+		t.Errorf("blank option: %v\n%s", err, log)
+	}
+	if _, log, _ = try(t, d, in, false); strings.Contains(log, warn) {
+		t.Errorf("no change, yet a warning:\n%s", log)
+	}
+	in["LOGGING"] = "{driver: splunk, options: {splunk-token: tok-654321}}"
+	if _, log, err = try(t, d, in, false); err != nil || strings.Count(log, "logging"+warn) != 1 || strings.Contains(log, "mounts"+warn) {
+		t.Errorf("update: %v %q\n%s", err, changes(d), log)
+	}
+}
+
+// Parse errors of structured inputs and bad option entries never show the text of a value.
+func TestErrorsHideValues(t *testing.T) {
+	for _, tc := range []struct{ in map[string]string }{
+		{map[string]string{"LOGGING": `{driver: splunk, options: {splunk-token: "ab"SECRETPART"}}`}},
+		{map[string]string{"MOUNTS": "[{target: /d, type: volume, driverConfig: {name: local, options: {type: cifs, o: username=svc,password=SECRETPART}}}]"}},
+		{map[string]string{"MOUNTS": "[{target: /d, type: volume, driverConfig: {name: local, password=SECRETPART}}]"}},
+		{map[string]string{"COMMAND": `["sh", "-c", "x"SECRETPART"]`}},
+	} {
+		tc.in["NAME"], tc.in["IMAGE"] = "app", "x"
+		d := newDaemon()
+		_, log, err := try(t, d, tc.in, false)
+		if err == nil || strings.Contains(err.Error(), "SECRETPART") || strings.Contains(log, "SECRETPART") || len(d.f.Calls) > 0 {
+			t.Errorf("%v: %v\n%s", tc.in, err, log)
+		}
+	}
+}
+
+// Env names and values must be UTF-8: the CLI's env-file error would print the bytes of a bad line.
+func TestEnvNotUTF8(t *testing.T) {
+	file := filepath.Join(t.TempDir(), "app.env")
+	os.WriteFile(file, []byte("A=1\nPASSWORD=caf\xe9-pw\n"), 0o600)
+	for _, in := range []map[string]string{{"ENV": "PASSWORD=caf\xe9-pw"}, {"ENV": "N\xe9=1"}, {"ENVFILES": file}} {
+		in["NAME"], in["IMAGE"] = "app", "x"
+		d := newDaemon()
+		if _, _, err := try(t, d, in, false); err == nil || !strings.Contains(err.Error(), "not valid UTF-8") || strings.Contains(err.Error(), "caf") || len(d.f.Calls) > 0 {
+			t.Errorf("%q: %v %q", in, err, d.f.Calls)
+		}
+	}
+}
+
+// With diff, the service's own command, args, healthcheck and labels show no credential, old or new.
+func TestDiffHidesServiceValues(t *testing.T) {
+	d := newDaemon()
+	in := map[string]string{"NAME": "app", "IMAGE": "x", "COMMAND": "redis-server --requirepass OLDPASS1",
+		"ARGS":        `--api-token=OLDTOKEN1 --port 80 "--header=Authorization: Bearer OLDBEARER"`,
+		"HEALTHCHECK": `{test: 'curl -f http://u:OLDPW1@localhost/ -H "Authorization: Bearer OLDHC"'}`,
+		"LABELS":      "traefik.basicauth=OLDHASH1\nteam=web\nhook=https://u:OLDURL1@h/x\nauth.header=Basic OLDB64X",
+		"LOGGING":     "{driver: loki, options: {loki-url: 'https://u:OLDLOKI@logs/push'}}"}
+	seed(t, d, in)
+	in2 := map[string]string{"NAME": "app", "IMAGE": "x", "DIFF": "true", "COMMAND": "redis-server --requirepass NEWPASS2",
+		"ARGS":        `--api-token=NEWTOKEN2 --port 81 "--header=Authorization: Bearer NEWBEARER"`,
+		"HEALTHCHECK": `{test: 'curl -f http://u:NEWPW2@localhost/ -H "Authorization: Bearer NEWHC"'}`,
+		"LABELS":      "traefik.basicauth=NEWHASH2\nteam=web\nhook=https://u:NEWURL2@h/x\nauth.header=Basic NEWB64X",
+		"LOGGING":     "{driver: loki, options: {loki-url: 'https://u:NEWLOKI@logs/push'}}"}
+	_, log, err := try(t, d, in2, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// The new values are masked in the log by the agent; drop those lines to see what the diff shows.
+	log = regexp.MustCompile(`(?m)^##mz\[task\.setsecret\].*\n`).ReplaceAllString(log, "")
+	for _, s := range []string{"OLDPASS1", "OLDTOKEN1", "OLDPW1", "OLDHASH1", "OLDURL1", "NEWPASS2", "NEWTOKEN2", "NEWPW2", "NEWHASH2", "NEWURL2",
+		"OLDBEARER", "NEWBEARER", "OLDHC", "NEWHC", "OLDB64X", "NEWB64X", "OLDLOKI", "NEWLOKI"} {
+		if strings.Contains(log, s) {
+			t.Errorf("the log shows %s:\n%s", s, log)
+		}
+	}
+	for _, s := range []string{"-args: --api-token=(hidden ", "   --port\n", "+  81\n", "redis-server", "team=web", "traefik.basicauth=(hidden "} {
+		if !strings.Contains(log, s) {
+			t.Errorf("the diff lacks %q:\n%s", s, log)
+		}
+	}
+}
+
+// The swarmService output hides every driver option value, env values, command words after the program,
+// credential-like labels and URL users and queries.
+func TestOutputHidden(t *testing.T) {
+	d := newDaemon()
+	d.raw["app"] = `[{"ID":"k2l7x","Spec":{"Name":"app","Labels":{"team":"web","basicauth":"HASH1","hook":"https://u:URLPW@h/x","hook2":"https://h/x?sig=QSIG2"},
+"TaskTemplate":{"ContainerSpec":{"Image":"redis:7","Command":["redis-server","--requirepass","CMDPW"],"Args":["--db-password=ARGPW"],
+"Env":["A=ENVV"],"Labels":{"x.token":"CLTOK"},"Healthcheck":{"Test":["CMD-SHELL","curl -u a:HCPW http://h/"]},
+"Mounts":[{"Type":"volume","Target":"/d","VolumeOptions":{"Labels":{"pass":"VLPW"},"DriverConfig":{"Name":"local","Options":{"o":"addr=x,VOLPW"}}}}],
+"DNSConfig":{"Options":["ndots:2"]}},
+"PluginSpec":{"Env":["P=PLUGENV"]},
+"Networks":[{"Target":"n1","DriverOpts":{"k":"NETOPT"}}],"LogDriver":{"Name":"loki","Options":{"loki-url":"https://u:LOKIKEY@logs/push"}}}},
+"PreviousSpec":{"Name":"app","TaskTemplate":{"ContainerSpec":{"Args":["--old=PREVARG"]}}},
+"Endpoint":{"VirtualIPs":[{"Addr":"https://u:EPPW@h/?sig=QSIG"}]}}]`
+	_, log, err := try(t, d, map[string]string{"NAME": "app"}, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	out := outVar(log, "swarmService")
+	for _, s := range []string{"HASH1", "URLPW", "CMDPW", "ARGPW", "ENVV", "CLTOK", "HCPW", "VLPW", "VOLPW", "PLUGENV", "NETOPT", "LOKIKEY", "PREVARG", "EPPW", "QSIG", "QSIG2", "--requirepass"} {
+		if strings.Contains(out, s) {
+			t.Errorf("swarmService shows %s: %s", s, out)
+		}
+	}
+	for _, s := range []string{`"team":"web"`, `"redis-server"`, `"CMD-SHELL"`, `"A=(hidden)"`, `"loki-url":"(hidden)"`, `"ndots:2"`, `"https://h/"`} {
+		if !strings.Contains(out, s) {
+			t.Errorf("swarmService lacks %s: %s", s, out)
+		}
 	}
 }
 

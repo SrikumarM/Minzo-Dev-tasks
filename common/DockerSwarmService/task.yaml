@@ -54,11 +54,11 @@ inputs:
   - name: mounts
     type: multiLine
     label: Mounts
-    helpMarkDown: "A YAML or JSON list of mounts, each with target and optionally source, type (bind, the default, volume, tmpfs or npipe), readonly, propagation (bind), labels, noCopy and driverConfig {name, options} (volume), tmpfsSize and tmpfsMode (tmpfs, mode in octal digits). Driver option values that look like a password are masked in the log; they still pass on the docker command line. Example: `[{source: data, target: /var/lib/app, type: volume}]`."
+    helpMarkDown: "A YAML or JSON list of mounts, each with target and optionally source, type (bind, the default, volume, tmpfs or npipe), readonly, propagation (bind), labels, noCopy and driverConfig {name, options} (volume), tmpfsSize and tmpfsMode (tmpfs, mode in octal digits). Driver option values that look like a password are masked in the log; they still pass on the docker command line, where other local users can see them in the process list (the step logs a warning). Example: `[{source: data, target: /var/lib/app, type: volume}]`."
   - name: networks
     type: multiLine
     label: Networks
-    helpMarkDown: "A YAML or JSON list of networks, each a name or ID, or a mapping with name, aliases and options (driver options). Each network must exist. Aliases and options are taken in lower case, as the docker CLI does. An empty list [] removes every network. Example: `[web, {name: backend, aliases: [api]}]`."
+    helpMarkDown: "A YAML or JSON list of networks, each a name or ID, or a mapping with name, aliases and options (driver options). Each network must exist. Aliases and options are taken in lower case, as the docker CLI does. Option values that look like a password are masked in the log but pass on the docker command line, where other local users can see them in the process list (the step logs a warning). An empty list [] removes every network. Example: `[web, {name: backend, aliases: [api]}]`."
   - name: publish
     type: multiLine
     label: Published ports
@@ -193,12 +193,17 @@ inputs:
   - name: logging
     type: multiLine
     label: Logging
-    helpMarkDown: "A YAML or JSON mapping with driver and options, such as `{driver: json-file, options: {max-size: 10m}}`. options given are the whole set; option values that look like a password or token are masked in the log."
+    helpMarkDown: "A YAML or JSON mapping with driver and options, such as `{driver: json-file, options: {max-size: 10m}}`. options given are the whole set; option values that look like a password or token are masked in the log. They still pass on the docker command line, where other local users can see them in the process list (the step logs a warning), and every option value is hidden in the swarmService output."
   - name: forceUpdate
     type: boolean
     label: Force update
     default: false
     helpMarkDown: Restart every task with a rolling update on every run, even when nothing differs, so every run reports a change.
+  - name: withRegistryAuth
+    type: boolean
+    label: Send registry login
+    default: false
+    helpMarkDown: Send the registry login of the agent's user (from docker login) to the swarm nodes, so they can pull private images.
   - name: dockerHost
     type: string
     label: Docker host
@@ -216,7 +221,7 @@ inputs:
   - name: caPath
     type: filePath
     label: CA certificate
-    helpMarkDown: The CA certificate that signed the daemon's certificate, as a PEM file on the agent or the PEM text itself.
+    helpMarkDown: The CA certificate that signed the daemon's certificate, as a PEM file on the agent or the PEM text itself. The CA is used only with validateCerts; with plain tls the daemon's certificate is not checked (the step logs a warning).
   - name: clientCert
     type: filePath
     label: Client certificate

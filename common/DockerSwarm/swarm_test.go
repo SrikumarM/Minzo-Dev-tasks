@@ -353,6 +353,38 @@ func TestJoinTokenMasked(t *testing.T) {
 	if !strings.HasPrefix(log, "##mz[task.setsecret]"+goodToken+"\n") {
 		t.Errorf("the token is not masked first:\n%s", log)
 	}
+	// The token goes on argv: one warning says so, not one per address.
+	_, log, _ = try(t, newDaemon("inactive", false), map[string]string{"STATE": "join", "JOINTOKEN": goodToken, "REMOTEADDRS": "bad:2377,bad2:2377"}, false)
+	if strings.Count(log, "joinToken: the value is on the docker command line") != 1 {
+		t.Errorf("want one argv warning:\n%s", log)
+	}
+}
+
+// swarmFacts hides the default log driver's and external CAs' options, credential-like labels and URL
+// users and queries.
+func TestSwarmFactsHidden(t *testing.T) {
+	d := newDaemon("active", true)
+	inner := d.f.Reply
+	d.f.Reply = func(args []string) (cmdrun.Result, error) {
+		if args[len(args)-1] == "{{json .Swarm}}" {
+			return cmdrun.Result{Stdout: `{"NodeID":"n1","LocalNodeState":"active","ControlAvailable":true,"Cluster":{"ID":"cl1","Spec":{"Labels":{"team":"a","x.token":"CLTOK","hook2":"https://h/x?sig=QSIG2"},` +
+				`"TaskDefaults":{"LogDriver":{"Name":"loki","Options":{"loki-url":"https://u:LOKIKEY@logs/push"}}},` +
+				`"CAConfig":{"ExternalCAs":[{"URL":"https://u:CAPW@ca/sign?k=QSIG","Options":{"x":"CAOPT"}}]}}}}`}, nil
+		}
+		return inner(args)
+	}
+	_, log, err := try(t, d, map[string]string{"STATE": "inspect"}, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, s := range []string{"CLTOK", "LOKIKEY", "CAPW", "QSIG", "CAOPT", "QSIG2"} {
+		if strings.Contains(log, s) {
+			t.Errorf("swarmFacts shows %s:\n%s", s, log)
+		}
+	}
+	if !strings.Contains(log, `"team":"a"`) || !strings.Contains(log, `"URL":"https://ca/sign"`) {
+		t.Errorf("swarmFacts lost plain values:\n%s", log)
+	}
 }
 
 func TestDaemonDownAndMissingCLI(t *testing.T) {

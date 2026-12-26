@@ -53,7 +53,7 @@
 // changes (KubectlRun, HelmRun) go through r.Change: in checkOnly they only log "Would <what>"; else
 // "Changing: <what>" and the output line by line. Both keep at most 1 MiB of each stream (cmdrun).
 //
-// A failed command's error is "kubectl <first two args>: <stderr, cut at 500 bytes>" (helm alike; after
+// A failed command's error is "kubectl <first two args>: <stderr, every Secret value replaced by ***, then cut at 500 bytes on a rune boundary>" (helm alike; after
 // the reason when it timed out or was stopped), and
 // the Result still holds RC, Stdout and Stderr. A missing tool fails the first command with "kubectl is
 // not on PATH ..." or "helm is not on PATH ...": there is no separate check.

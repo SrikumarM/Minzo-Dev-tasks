@@ -10,6 +10,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"maps"
+	"net/url"
 	"slices"
 	"strconv"
 	"strings"
@@ -118,6 +119,7 @@ func run(r *task.Run, exec docker.ExecFunc) error {
 		}
 		fallthrough
 	case !found:
+		warnArgv(r, in, create.Argv)
 		if _, err := c.Run(r, "create the service "+in.name, create); err != nil {
 			return err
 		}
@@ -128,7 +130,9 @@ func run(r *task.Run, exec docker.ExecFunc) error {
 		} else {
 			what += " (forceUpdate)"
 		}
-		if _, err := c.Run(r, what, updateCmd(in, update, in.force)); err != nil {
+		cmd := updateCmd(in, update, in.force)
+		warnArgv(r, in, cmd.Argv)
+		if _, err := c.Run(r, what, cmd); err != nil {
 			return err
 		}
 		if r.CheckOnly {
@@ -146,7 +150,9 @@ func run(r *task.Run, exec docker.ExecFunc) error {
 			}
 		}
 		if len(more) > 0 {
-			if _, err := c.Run(r, "finish updating the service "+in.name, updateCmd(in, more, false)); err != nil {
+			cmd := updateCmd(in, more, false)
+			warnArgv(r, in, cmd.Argv)
+			if _, err := c.Run(r, "finish updating the service "+in.name, cmd); err != nil {
 				return err
 			}
 		}
@@ -157,7 +163,10 @@ func run(r *task.Run, exec docker.ExecFunc) error {
 // updateCmd is docker service update with these flags. Env values reach the CLI through its environment:
 // --env-add=NAME takes NAME's value from there, so no value is on the command line.
 func updateCmd(in inputs, flags []string, force bool) cmdrun.Cmd {
-	a := []string{"service", "update", "--detach", "--with-registry-auth"}
+	a := []string{"service", "update", "--detach"}
+	if in.registryAuth {
+		a = append(a, "--with-registry-auth")
+	}
 	if !in.resolve {
 		a = append(a, "--no-resolve-image")
 	}
@@ -171,6 +180,22 @@ func updateCmd(in inputs, flags []string, force bool) cmdrun.Cmd {
 		}
 	}
 	return cmdrun.Cmd{Argv: append(append(a, flags...), "--", in.name), Env: env}
+}
+
+// warnArgv logs one warning for each input whose credential is on argv, once per run.
+func warnArgv(r *task.Run, in inputs, argv []string) {
+	if r.CheckOnly {
+		return
+	}
+	for _, name := range slices.Sorted(maps.Keys(in.argvSecrets)) {
+		on := slices.ContainsFunc(argv, func(a string) bool {
+			return slices.ContainsFunc(in.argvSecrets[name], func(f string) bool { return strings.HasSuffix(a, "="+f) })
+		})
+		if on {
+			task.Warning(name + ": the value is on the docker command line, where other local users can see it in the process list")
+			delete(in.argvSecrets, name)
+		}
+	}
 }
 
 // inspect reads the service named name; one found by an ID or another name counts as missing, so the
@@ -234,6 +259,12 @@ func resolve(c *docker.Client, in *inputs) error {
 			return fmt.Errorf("the network %s in networks does not exist", n.name)
 		}
 		es = append(es, netEntry(v.Id, n.aliases, n.opts))
+		for k, o := range n.opts {
+			if sensitive(k, o) && strings.TrimSpace(o) != "" {
+				in.argvSecrets["networks"] = append(in.argvSecrets["networks"], es[len(es)-1].flag)
+				break
+			}
+		}
 	}
 	in.items = append(in.items, listItem("networks", es, curNets, replaceAll, "--network", "--network-add", "--network-rm"))
 	return nil
@@ -241,7 +272,11 @@ func resolve(c *docker.Client, in *inputs) error {
 
 // createCmd is docker service create with every option given; env goes in a file only the agent can read.
 func createCmd(c *docker.Client, in inputs) (cmdrun.Cmd, error) {
-	a := []string{"service", "create", "--detach", "--with-registry-auth", "--name=" + in.name}
+	a := []string{"service", "create", "--detach"}
+	if in.registryAuth {
+		a = append(a, "--with-registry-auth")
+	}
+	a = append(a, "--name="+in.name)
 	if !in.resolve {
 		a = append(a, "--no-resolve-image")
 	}
@@ -285,6 +320,10 @@ func describe(items, diffs []item, s *spec, cur bool) string {
 		if cur && !slices.ContainsFunc(diffs, func(d item) bool { return d.name == it.name }) {
 			v = it.cur(s)
 		}
+		switch it.name { // the service's values may hold a credential no input of this run masks
+		case "command", "args", "healthcheck.test", "labels", "containerLabels":
+			v = shown(v)
+		}
 		fmt.Fprintf(&b, "%s: %s\n", it.name, strings.ReplaceAll(v, "\n", "\n  "))
 	}
 	return b.String()
@@ -310,40 +349,82 @@ func output(c *docker.Client, r *task.Run, name string, found bool) error {
 	return nil
 }
 
-// redact is the inspect JSON, compact, with the value of every env variable, and of log and volume
-// driver options that look like credentials, in Spec and PreviousSpec replaced: they may hold secrets.
+// redact is the inspect JSON, compact, with what can hold a credential hidden (see clean).
 func redact(raw []byte) string {
 	var v map[string]any
 	if json.Unmarshal(raw, &v) != nil {
 		return ""
 	}
-	hide := func(m any) {
-		opts, _ := m.(map[string]any)
-		for k, o := range opts {
-			if sensitive(k, fmt.Sprint(o)) {
-				opts[k] = "(hidden)"
-			}
-		}
-	}
-	for _, k := range []string{"Spec", "PreviousSpec"} {
-		sp, _ := v[k].(map[string]any)
-		tt, _ := sp["TaskTemplate"].(map[string]any)
-		cs, _ := tt["ContainerSpec"].(map[string]any)
-		env, _ := cs["Env"].([]any)
-		for i, e := range env {
-			name, _, _ := strings.Cut(fmt.Sprint(e), "=")
-			env[i] = name + "=(hidden)"
-		}
-		ld, _ := tt["LogDriver"].(map[string]any)
-		hide(ld["Options"])
-		mounts, _ := cs["Mounts"].([]any)
-		for _, m := range mounts {
-			mm, _ := m.(map[string]any)
-			vo, _ := mm["VolumeOptions"].(map[string]any)
-			dc, _ := vo["DriverConfig"].(map[string]any)
-			hide(dc["Options"])
-		}
-	}
+	clean(v)
 	b, _ := json.Marshal(v)
 	return string(b)
+}
+
+// clean hides, anywhere in v: every driver option value (Options and DriverOpts mappings: log, volume,
+// network and IPAM drivers), every Env value, every word of Args, Command and Healthcheck Test but a
+// first one that is a plain program name, label values that look like credentials or hold a URL user;
+// and it drops the user and query of every other URL.
+func clean(v any) {
+	switch x := v.(type) {
+	case map[string]any:
+		for k, c := range x {
+			m, isMap := c.(map[string]any)
+			l, isList := c.([]any)
+			switch {
+			case isMap && (k == "Options" || k == "DriverOpts"):
+				for mk := range m {
+					m[mk] = "(hidden)"
+				}
+			case isMap && k == "Labels":
+				for mk, mv := range m {
+					if s := fmt.Sprint(mv); sensitive(mk, s) || userinfo(s) {
+						m[mk] = "(hidden)"
+					} else {
+						m[mk] = cleanURL(mv)
+					}
+				}
+			case isList && k == "Env":
+				for i, e := range l {
+					name, _, _ := strings.Cut(fmt.Sprint(e), "=")
+					l[i] = name + "=(hidden)"
+				}
+			case isList && (k == "Args" || k == "Command" || k == "Test"):
+				for i, w := range l {
+					if s := fmt.Sprint(w); i > 0 || strings.HasPrefix(s, "-") || sensitive(s, "") || userinfo(s) {
+						l[i] = "(hidden)"
+					}
+				}
+			default:
+				x[k] = cleanURL(c)
+			}
+		}
+	case []any:
+		for i, c := range x {
+			x[i] = cleanURL(c)
+		}
+	}
+}
+
+// cleanURL is c without the user and query of a URL it is; any other value is cleaned in place.
+func cleanURL(c any) any {
+	s, ok := c.(string)
+	if !ok {
+		clean(c)
+		return c
+	}
+	if !strings.Contains(s, "://") {
+		return s
+	}
+	u, err := url.Parse(s)
+	if err != nil {
+		if userinfo(s) {
+			return "(hidden)"
+		}
+		return s
+	}
+	if u.User == nil && u.RawQuery == "" && !u.ForceQuery {
+		return s
+	}
+	u.User, u.RawQuery, u.ForceQuery = nil, "", false
+	return u.String()
 }

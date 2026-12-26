@@ -10,6 +10,7 @@ import (
 	"errors"
 	"fmt"
 	"net"
+	"net/url"
 	"regexp"
 	"strconv"
 	"strings"
@@ -436,11 +437,14 @@ func join(r *task.Run, c *docker.Client, in inputs) error {
 			argv = append(argv, f.flag+"="+f.v)
 		}
 	}
+	// shortcut: docker swarm join takes the token only on its command line, so other users of the agent's
+	// machine can see it in the process list while the join runs; it is masked in the log. Use the
+	// Engine API instead if that matters.
+	if !r.CheckOnly {
+		task.Warning("joinToken: the value is on the docker command line, where other local users can see it in the process list")
+	}
 	var errs []error
 	for _, addr := range in.remotes {
-		// shortcut: docker swarm join takes the token only on its command line, so other users of the agent's
-		// machine can see it in the process list while the join runs; it is masked in the log. Use the
-		// Engine API instead if that matters.
 		cmd := cmdrun.Cmd{Argv: append(append([]string{"swarm", "join", "--token=" + in.token}, argv...), "--", addr)}
 		_, err := c.RunQuiet(r, "join the swarm through "+addr, cmd)
 		if err == nil || r.CheckOnly {
@@ -491,10 +495,7 @@ func remove(r *task.Run, c *docker.Client, in inputs) error {
 func outputs(c *docker.Client, in inputs, info swarmInfo, manager bool) error {
 	facts := ""
 	if manager && len(info.Cluster) > 0 && string(info.Cluster) != "null" {
-		var b bytes.Buffer
-		if json.Compact(&b, info.Cluster) == nil {
-			facts = b.String()
-		}
+		facts = redact(info.Cluster)
 	}
 	task.SetOutput("swarmFacts", facts)
 	task.SetOutput("nodeId", info.NodeID)
@@ -521,6 +522,103 @@ func outputs(c *docker.Client, in inputs, info swarmInfo, manager bool) error {
 		secretOutput("unlockKey", strings.TrimSpace(res.Stdout))
 	}
 	return nil
+}
+
+// redact is the cluster facts JSON, compact, with what can hold a credential hidden (see clean); "" when
+// it is not JSON.
+func redact(raw []byte) string {
+	var v any
+	if json.Unmarshal(raw, &v) != nil {
+		return ""
+	}
+	clean(v)
+	b, _ := json.Marshal(v)
+	return string(b)
+}
+
+// sensitive says whether a key or value names a password, token, secret, key or auth.
+func sensitive(k, v string) bool {
+	s := strings.ToLower(k + "=" + v)
+	for _, w := range []string{"pass", "secret", "token", "key", "cred", "auth"} {
+		if strings.Contains(s, w) {
+			return true
+		}
+	}
+	return false
+}
+
+var userinfoRe = regexp.MustCompile(`://[^/\s]*@`)
+
+// userinfo says whether s holds a URL with a user (and maybe a password) before its host.
+func userinfo(s string) bool { return userinfoRe.MatchString(s) }
+
+// clean hides, anywhere in v: every driver option value (Options and DriverOpts mappings: the default
+// log driver's, an external CA's), every Env value, every word of Args, Command and Healthcheck Test but a
+// first one that is a plain program name, label values that look like credentials or hold a URL user;
+// and it drops the user and query of every other URL. The same rule as the other Docker tasks' outputs.
+func clean(v any) {
+	switch x := v.(type) {
+	case map[string]any:
+		for k, c := range x {
+			m, isMap := c.(map[string]any)
+			l, isList := c.([]any)
+			switch {
+			case isMap && (k == "Options" || k == "DriverOpts"):
+				for mk := range m {
+					m[mk] = "(hidden)"
+				}
+			case isMap && k == "Labels":
+				for mk, mv := range m {
+					if s := fmt.Sprint(mv); sensitive(mk, s) || userinfo(s) {
+						m[mk] = "(hidden)"
+					} else {
+						m[mk] = cleanURL(mv)
+					}
+				}
+			case isList && k == "Env":
+				for i, e := range l {
+					name, _, _ := strings.Cut(fmt.Sprint(e), "=")
+					l[i] = name + "=(hidden)"
+				}
+			case isList && (k == "Args" || k == "Command" || k == "Test"):
+				for i, w := range l {
+					if s := fmt.Sprint(w); i > 0 || strings.HasPrefix(s, "-") || sensitive(s, "") || userinfo(s) {
+						l[i] = "(hidden)"
+					}
+				}
+			default:
+				x[k] = cleanURL(c)
+			}
+		}
+	case []any:
+		for i, c := range x {
+			x[i] = cleanURL(c)
+		}
+	}
+}
+
+// cleanURL is c without the user and query of a URL it is; any other value is cleaned in place.
+func cleanURL(c any) any {
+	s, ok := c.(string)
+	if !ok {
+		clean(c)
+		return c
+	}
+	if !strings.Contains(s, "://") {
+		return s
+	}
+	u, err := url.Parse(s)
+	if err != nil {
+		if userinfo(s) {
+			return "(hidden)"
+		}
+		return s
+	}
+	if u.User == nil && u.RawQuery == "" && !u.ForceQuery {
+		return s
+	}
+	u.User, u.RawQuery, u.ForceQuery = nil, "", false
+	return u.String()
 }
 
 // secretOutput masks v and sets it as a secret output.

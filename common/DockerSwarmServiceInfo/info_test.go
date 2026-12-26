@@ -75,7 +75,7 @@ func TestRun(t *testing.T) {
 	if output(log, "exists") != "true" || !strings.Contains(js, `"ID":"k2l7xq9"`) || len(f.Changes) != 0 {
 		t.Errorf("found: changes %q\n%s", f.Changes, log)
 	}
-	if strings.Contains(log, "s3cr3t") || !strings.Contains(js, `"TOKEN=(hidden)","MODE=(hidden)"`) || !strings.Contains(js, `"splunk-url":"https://logs"`) {
+	if strings.Contains(log, "s3cr3t") || !strings.Contains(js, `"TOKEN=(hidden)","MODE=(hidden)"`) || !strings.Contains(js, `"splunk-url":"(hidden)"`) {
 		t.Errorf("env values not hidden:\n%s", log)
 	}
 	b, err := os.ReadFile(output(log, "resultFile"))
@@ -88,6 +88,34 @@ func TestRun(t *testing.T) {
 	}
 	if log, err = try(t, f, map[string]string{"NAME": "k2l7"}); err != nil || output(log, "exists") != "true" {
 		t.Errorf("by ID: %v\n%s", err, log)
+	}
+}
+
+// Every driver option value, command words after the program, credential-like labels and URL users and
+// queries are hidden, in Spec and PreviousSpec alike.
+func TestCredentialsHidden(t *testing.T) {
+	svc := `[{"ID":"x1","Spec":{"Name":"web","Labels":{"team":"web","basicauth":"HASH1","hook":"https://u:URLPW@h/x","hook2":"https://h/x?sig=QSIG2"},
+"TaskTemplate":{"ContainerSpec":{"Image":"redis:7","Command":["redis-server","--requirepass","CMDPW"],"Args":["--db-password=ARGPW"],
+"Labels":{"x.token":"CLTOK"},"Healthcheck":{"Test":["CMD-SHELL","curl -u a:HCPW http://h/"]},
+"Mounts":[{"Type":"volume","Target":"/d","VolumeOptions":{"DriverConfig":{"Name":"local","Options":{"o":"addr=x,VOLPW"}}}}]},
+"PluginSpec":{"Env":["P=PLUGENV"]},"Networks":[{"Target":"n1","DriverOpts":{"k":"NETOPT"}}],
+"LogDriver":{"Name":"loki","Options":{"loki-url":"https://u:LOKIKEY@logs/push"}}}},
+"PreviousSpec":{"Name":"web","TaskTemplate":{"ContainerSpec":{"Args":["--old=PREVARG"]}}},
+"Endpoint":{"VirtualIPs":[{"Addr":"https://u:EPPW@h/?sig=QSIG"}]}}]`
+	f := &docker.Fake{Reply: func([]string) (cmdrun.Result, error) { return cmdrun.Result{Stdout: svc}, nil }}
+	log, err := try(t, f, map[string]string{"NAME": "web"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, s := range []string{"HASH1", "URLPW", "CMDPW", "ARGPW", "CLTOK", "HCPW", "VOLPW", "PLUGENV", "NETOPT", "LOKIKEY", "PREVARG", "EPPW", "QSIG", "QSIG2"} {
+		if strings.Contains(log, s) {
+			t.Errorf("the output shows %s:\n%s", s, log)
+		}
+	}
+	for _, s := range []string{`"team":"web"`, `"redis-server"`, `"CMD-SHELL"`, `"https://h/"`} {
+		if !strings.Contains(output(log, "json"), s) {
+			t.Errorf("json lacks %s: %s", s, output(log, "json"))
+		}
 	}
 }
 

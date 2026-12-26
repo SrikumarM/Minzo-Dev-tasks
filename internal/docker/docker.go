@@ -13,8 +13,10 @@ import (
 	"os/exec"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"minzo.dev/plugins/internal/cmdrun"
 	"minzo.dev/plugins/internal/task"
@@ -34,11 +36,48 @@ type Client struct {
 
 var apiVersion = regexp.MustCompile(`^[0-9]{1,2}\.[0-9]{1,3}$`)
 
+// secrets are the values given to Secret, replaced by *** in a failed command's stderr before it is cut.
+// Package-wide, not in a Client: tasks register secrets before Open.
+var secrets []string
+
 // Secret masks s in the step log from now on. A value of only blanks is skipped: it would mask every space.
 func Secret(s string) {
 	if strings.TrimSpace(s) != "" {
+		secrets = append(secrets, s)
 		fmt.Fprintf(task.Out, "##mz[task.setsecret]%s\n", task.Escape(s))
 	}
+}
+
+// minHidden is the shortest secret hide replaces: a shorter one would turn every word holding it into
+// noise, and a cut cannot split off a useful part of it.
+const minHidden = 4
+
+// hide replaces every registered secret in s with ***, the longest first so a secret holding another
+// is replaced whole.
+func hide(s string) string {
+	if len(secrets) == 0 {
+		return s
+	}
+	l := slices.Clone(secrets)
+	slices.SortFunc(l, func(a, b string) int { return len(b) - len(a) })
+	pairs := make([]string, 0, 2*len(l))
+	for _, v := range l {
+		if len(v) >= minHidden {
+			pairs = append(pairs, v, "***")
+		}
+	}
+	return strings.NewReplacer(pairs...).Replace(s)
+}
+
+// cut keeps at most n bytes of s, ending at a rune boundary, and marks a cut with " ...".
+func cut(s string, n int) string {
+	if len(s) <= n {
+		return s
+	}
+	for n > 0 && !utf8.RuneStart(s[n]) {
+		n--
+	}
+	return s[:n] + " ..."
 }
 
 // realExec runs the real command; a read logs nothing, as inspect output can hold secrets.
@@ -115,6 +154,9 @@ func Open(exec ExecFunc) (*Client, error) {
 	}
 
 	// Every input is valid: only now write anything.
+	if useTLS && !verify {
+		task.Warning("TLS is on but the daemon's certificate is not checked: set validateCerts")
+	}
 	if host != "" {
 		c.global = append(c.global, "--host="+host)
 	}
@@ -223,16 +265,14 @@ func (c *Client) do(cmd cmdrun.Cmd, change bool) (cmdrun.Result, error) {
 	if errors.Is(err, exec.ErrNotFound) {
 		return res, errors.New("the docker CLI is not on PATH: install Docker on the agent's machine")
 	}
-	msg := strings.TrimSpace(res.Stderr)
+	// Secrets go before the cut: a cut secret would no longer match the log's mask.
+	msg := strings.TrimSpace(hide(res.Stderr))
 	if msg == "" {
-		msg = err.Error()
+		msg = hide(err.Error())
 	} else if res.RC < 0 { // timed out or killed: say so, not only what it printed
-		msg = err.Error() + ": " + msg
+		msg = hide(err.Error()) + ": " + msg
 	}
-	if len(msg) > 500 {
-		msg = msg[:500] + " ..."
-	}
-	return res, fmt.Errorf("docker %s: %s", strings.Join(args[:min(2, len(args))], " "), msg)
+	return res, fmt.Errorf("docker %s: %s", strings.Join(args[:min(2, len(args))], " "), cut(msg, 500))
 }
 
 // Inspect reads one object with `docker <object> inspect -- <name>`; found is false only for "no such".

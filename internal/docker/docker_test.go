@@ -13,6 +13,7 @@ import (
 	"runtime"
 	"strings"
 	"testing"
+	"unicode/utf8"
 
 	"minzo.dev/plugins/internal/cmdrun"
 	"minzo.dev/plugins/internal/task"
@@ -23,6 +24,7 @@ const keyPEM = "-----BEGIN PRIVATE KEY-----\nS3CRETKEY\n-----END PRIVATE KEY----
 
 func setInputs(t *testing.T, in map[string]string) {
 	t.Helper()
+	secrets = nil // one task run each
 	t.Setenv("MZ_TEMP", t.TempDir())
 	t.Setenv("DOCKER_HOST", "")
 	for _, k := range []string{"dockerHost", "tls", "validateCerts", "caPath", "clientCert", "clientKey", "apiVersion", "timeout", "debug"} {
@@ -238,6 +240,57 @@ func TestRunReadInspect(t *testing.T) {
 	}
 	if _, err := c.TempFile("../x", nil); err == nil {
 		t.Error("TempFile took ../x")
+	}
+}
+
+// A secret registered before Open that crosses byte 500 of stderr is replaced whole, and the cut keeps
+// whole runes.
+func TestStderrSecretsAndCut(t *testing.T) {
+	task.Out = io.Discard
+	setInputs(t, nil)
+	long := "TOPSECRET-" + strings.Repeat("z", 40)
+	Secret(long)
+	Secret("TOPSECRET") // a shorter secret inside the long one
+	stderr := strings.Repeat("a", 480) + long + strings.Repeat("b", 100)
+	f := &Fake{Reply: func([]string) (cmdrun.Result, error) {
+		return cmdrun.Result{RC: 1, Stderr: stderr}, errors.New("exit 1")
+	}}
+	c, _ := Open(f.Exec)
+	_, err := c.Read(cmdrun.Cmd{Argv: []string{"run", "x"}})
+	if err == nil || strings.Contains(err.Error(), "TOPSECRET") || strings.Contains(err.Error(), "zzz") || !strings.Contains(err.Error(), "a***b") {
+		t.Errorf("secret across the cut: %v", err)
+	}
+	if got := cut(strings.Repeat("a", 499)+"é", 500); got != strings.Repeat("a", 499)+" ..." || !utf8.ValidString(got) {
+		t.Errorf("cut %q", got)
+	}
+	if got := cut("short", 500); got != "short" {
+		t.Errorf("cut %q", got)
+	}
+}
+
+// TLS without validateCerts warns once; with it, no warning.
+func TestTLSWarning(t *testing.T) {
+	var out bytes.Buffer
+	task.Out = &out
+	defer func() { task.Out = io.Discard }()
+	for _, in := range []map[string]string{{"tls": "true"}, {"caPath": pem, "dockerHost": "tcp://h:2376"}} {
+		out.Reset()
+		setInputs(t, in)
+		c, err := Open(nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		c.Close()
+		if strings.Count(out.String(), "TLS is on but the daemon's certificate is not checked: set validateCerts") != 1 {
+			t.Errorf("%v: log %q", in, out.String())
+		}
+	}
+	out.Reset()
+	setInputs(t, map[string]string{"validateCerts": "true"})
+	if c, err := Open(nil); err != nil || strings.Contains(out.String(), "not checked") {
+		t.Errorf("validateCerts: %v %q", err, out.String())
+	} else {
+		c.Close()
 	}
 }
 

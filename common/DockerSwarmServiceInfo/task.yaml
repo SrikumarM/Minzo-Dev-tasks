@@ -3,7 +3,7 @@ id: fc1a5762-51d3-4e6b-8b00-0a96fd9cb874
 name: DockerSwarmServiceInfo
 version: 1.0.0
 friendlyName: Docker swarm service info
-description: Read one Docker swarm service from the swarm manager the agent's Docker daemon is, as JSON with its environment values hidden, changing nothing.
+description: Read one Docker swarm service from the swarm manager the agent's Docker daemon is, as JSON with its environment values, driver options, command words after the program and credential-like labels hidden, changing nothing.
 category: Utility
 minimumAgentVersion: 1.0.0
 demands: []
@@ -30,7 +30,7 @@ inputs:
   - name: caPath
     type: filePath
     label: CA certificate
-    helpMarkDown: The CA certificate that signed the daemon's certificate, as a PEM file on the agent or the PEM text itself.
+    helpMarkDown: The CA certificate that signed the daemon's certificate, as a PEM file on the agent or the PEM text itself. The CA is used only with validateCerts; with plain tls the daemon's certificate is not checked (the step logs a warning).
   - name: clientCert
     type: filePath
     label: Client certificate

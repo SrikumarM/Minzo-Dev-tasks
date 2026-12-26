@@ -16,7 +16,8 @@
 //     value starting with -----BEGIN, such as a secret variable). Written 0600 as ca.pem, cert.pem and
 //     key.pem in a temp folder (MZ_TEMP, else the OS temp folder) that Close removes. clientCert and
 //     clientKey go together. Any of them turns TLS on. caPath works with plain tls too: the CLI reads a CA
-//     file even when it does not check it. TLS needs a tcp:// dockerHost when one is given.
+//     file even when it does not check it. TLS needs a tcp:// dockerHost when one is given. TLS without
+//     validateCerts logs one warning that the daemon's certificate is not checked.
 //     A clientKey given as text is masked first. Values never appear in an error.
 //   - apiVersion (string): auto (or empty) or a version such as 1.47, as DOCKER_API_VERSION.
 //   - timeout (int): seconds each command may run, 1 to 86400; empty or 0 means no limit. There is no
@@ -43,7 +44,8 @@
 // "Changing: <what>" and the command's output line by line (RunQuiet: not the output). All keep at most 1 MiB of each stream
 // (cmdrun), so read big lists with --format or filters.
 //
-// A failed command's error is "docker <first two args>: <stderr, cut at 500 bytes>" (after the reason
+// A failed command's error is "docker <first two args>: <stderr, every Secret value replaced by ***, then
+// cut at 500 bytes on a rune boundary>" (after the reason
 // when it timed out or was stopped), and the Result
 // still holds RC, Stdout and Stderr. A missing CLI fails the first command with "the docker CLI is not
 // on PATH ...": there is no separate check.

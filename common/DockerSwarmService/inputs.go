@@ -14,6 +14,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"unicode/utf8"
 
 	"minzo.dev/plugins/internal/docker"
 	"minzo.dev/plugins/internal/task"
@@ -37,6 +38,8 @@ type inputs struct {
 	ids                      map[string]string // "secret <name>" or "config <name>" -> the ID given, "" to check it exists
 	items                    []item
 	resolve, force, diff     bool
+	registryAuth             bool
+	argvSecrets              map[string][]string // input -> the flag values that put one of its credentials on the CLI's command line
 }
 
 type netWant struct {
@@ -64,7 +67,7 @@ func readInputs() (in inputs, err error) {
 	for _, b := range []struct {
 		input string
 		v     *bool
-	}{{"forceUpdate", &in.force}, {"resolveImage", &in.resolve}, {"diff", &in.diff}, {"commandAsArgs", &asArgs}} {
+	}{{"forceUpdate", &in.force}, {"resolveImage", &in.resolve}, {"diff", &in.diff}, {"commandAsArgs", &asArgs}, {"withRegistryAuth", &in.registryAuth}} {
 		if *b.v, _, err = task.Bool(b.input); err != nil {
 			return in, err
 		}
@@ -140,7 +143,8 @@ func readInputs() (in inputs, err error) {
 		add(listItem("env", envEntries(in.env), curEnv, byKey, "", "--env-add", "--env-rm"))
 	}
 
-	if err := readMounts(add); err != nil {
+	in.argvSecrets = map[string][]string{}
+	if err := readMounts(add, in.argvSecrets); err != nil {
 		return in, err
 	}
 	if err := readPublish(add); err != nil {
@@ -219,7 +223,7 @@ func readInputs() (in inputs, err error) {
 	if err := readHealth(add); err != nil {
 		return in, err
 	}
-	if err := readLogging(add); err != nil {
+	if err := readLogging(add, in.argvSecrets); err != nil {
 		return in, err
 	}
 	if in.ids, err = readRefs(add); err != nil {
@@ -234,7 +238,11 @@ func readEnv() (map[string]string, error) {
 	if err != nil {
 		return nil, err
 	}
-	for k := range env {
+	for k, v := range env {
+		// The CLI's env-file error would print a bad line as its bytes, which no mask matches.
+		if !utf8.ValidString(k) || !utf8.ValidString(v) {
+			return nil, fmt.Errorf("the input env has a name or value that is not valid UTF-8")
+		}
 		if !envKey.MatchString(k) {
 			return nil, fmt.Errorf("the input env has the name %q, which holds a space or =", k)
 		}
@@ -264,6 +272,8 @@ func readEnv() (map[string]string, error) {
 			}
 			k, v, ok := strings.Cut(line, "=")
 			switch {
+			case !utf8.ValidString(line):
+				return nil, fmt.Errorf("the input envFiles: %s line %d is not valid UTF-8", file, n)
 			case !ok:
 				// The docker CLI would copy that variable from the agent's own environment.
 				return nil, fmt.Errorf("the input envFiles: %s line %d has no =: give each variable a value", file, n)
@@ -290,7 +300,7 @@ func readEnv() (map[string]string, error) {
 	return all, nil
 }
 
-func readMounts(add func(item)) error {
+func readMounts(add func(item), argvSecrets map[string][]string) error {
 	list, err := yamlList("mounts")
 	if list == nil || err != nil {
 		return err
@@ -302,6 +312,7 @@ func readMounts(add func(item)) error {
 			return err
 		}
 		var m mnt
+		onArgv := false // a credential among the driver options
 		if m.typ, err = f.choice("type", "bind", "volume", "tmpfs", "npipe"); err != nil {
 			return err
 		}
@@ -341,10 +352,11 @@ func readMounts(add func(item)) error {
 				return err
 			}
 			// shortcut: the CLI takes volume options only as --mount text, so a credential among them is on its
-			// argv (seen in ps) while it runs; pass it through a file option of the driver if one has it.
+			// argv (seen in ps) while it runs, with a warning; pass it through a file option of the driver if one has it.
 			for k, v := range m.opts {
 				if sensitive(k, v) { // such as a CIFS password: it goes on the command line, but never in the log
 					docker.Secret(v)
+					onArgv = onArgv || strings.TrimSpace(v) != ""
 				}
 			}
 		}
@@ -377,6 +389,9 @@ func readMounts(add func(item)) error {
 			return fmt.Errorf("the input mounts gives the target %s twice", m.target)
 		}
 		es = append(es, m.entry())
+		if onArgv {
+			argvSecrets["mounts"] = append(argvSecrets["mounts"], es[len(es)-1].flag)
+		}
 	}
 	add(listItem("mounts", es, curMounts, byKey, "--mount", "--mount-add", "--mount-rm"))
 	return nil
@@ -454,6 +469,14 @@ func readNetworks() ([]netWant, error) {
 			}
 			if n.opts, err = f.dict("options"); err != nil {
 				return nil, err
+			}
+			for k, v := range n.opts {
+				if sensitive(k, v) { // the CLI lowercases every --network field
+					docker.Secret(v)
+					if l := strings.ToLower(v); l != v {
+						docker.Secret(l)
+					}
+				}
 			}
 		}
 		if !objName.MatchString(n.name) {
@@ -814,7 +837,7 @@ func readHealth(add func(item)) error {
 	return nil
 }
 
-func readLogging(add func(item)) error {
+func readLogging(add func(item), argvSecrets map[string][]string) error {
 	doc, err := yamlInput("logging")
 	if doc == nil || err != nil {
 		return err
@@ -842,10 +865,13 @@ func readLogging(add func(item)) error {
 	}
 	fl := []string{"--log-driver=" + driver}
 	// shortcut: the CLI takes log options only as --log-opt, so a credential (a splunk-token) is on its argv
-	// (seen in ps) while it runs; masked in the log only. Move to a file option of the driver if one has it.
+	// (seen in ps) while it runs, with a warning; masked in the log only. Move to a file option of the driver if one has it.
 	for _, k := range slices.Sorted(maps.Keys(opts)) {
 		if sensitive(k, opts[k]) {
 			docker.Secret(opts[k])
+			if strings.TrimSpace(opts[k]) != "" {
+				argvSecrets["logging"] = append(argvSecrets["logging"], k+"="+opts[k])
+			}
 		}
 		fl = append(fl, "--log-opt="+k+"="+opts[k])
 	}

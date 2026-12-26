@@ -51,7 +51,7 @@ func (d *daemon) reply(args []string) (cmdrun.Result, error) {
 			found := false
 			for i, n := range d.nodes {
 				if a == n || a == "id-"+n || a == "self" && i == 0 {
-					out, found = append(out, `{"ID":"id-`+n+`","Description":{"Hostname":"`+n+`"}}`), true
+					out, found = append(out, `{"Description":{"Hostname":"`+n+`"},"ID":"id-`+n+`"}`), true
 				}
 			}
 			if !found {
@@ -77,6 +77,18 @@ func try(t *testing.T, d *daemon, in map[string]string) (string, error) {
 	return out.String(), err
 }
 
+// A label value that looks like a credential, or holds a URL user, is hidden in the json output.
+func TestLabelsHidden(t *testing.T) {
+	f := &docker.Fake{Reply: func(args []string) (cmdrun.Result, error) {
+		return cmdrun.Result{Stdout: `[{"ID":"n1","Description":{"Hostname":"m1","Engine":{"Labels":{"zone":"a","x.token":"ENGTOK"}}},"Spec":{"Labels":{"hook":"https://u:URLPW@h/","hook2":"https://h/x?sig=QSIG2"}}}]`}, nil
+	}}
+	d := &daemon{f: *f}
+	log, err := try(t, d, map[string]string{"NAME": "m1"})
+	if err != nil || strings.Contains(log, "ENGTOK") || strings.Contains(log, "URLPW") || strings.Contains(log, "QSIG2") || !strings.Contains(log, `"zone":"a"`) {
+		t.Errorf("%v\n%s", err, log)
+	}
+}
+
 func TestRun(t *testing.T) {
 	tests := []struct {
 		name  string
@@ -85,11 +97,11 @@ func TestRun(t *testing.T) {
 		json  string
 		err   string
 	}{
-		{"all", []string{"m1", "w1"}, nil, `[{"ID":"id-m1","Description":{"Hostname":"m1"}},{"ID":"id-w1","Description":{"Hostname":"w1"}}]`, ""},
+		{"all", []string{"m1", "w1"}, nil, `[{"Description":{"Hostname":"m1"},"ID":"id-m1"},{"Description":{"Hostname":"w1"},"ID":"id-w1"}]`, ""},
 		{"none", nil, nil, `[]`, ""},
-		{"names with a missing one", []string{"m1", "w1"}, map[string]string{"NAME": "w1, nope\nid-m1"}, `[{"ID":"id-w1","Description":{"Hostname":"w1"}},{"ID":"id-m1","Description":{"Hostname":"m1"}}]`, ""},
-		{"self", []string{"m1", "w1"}, map[string]string{"SELF": "true"}, `[{"ID":"id-m1","Description":{"Hostname":"m1"}}]`, ""},
-		{"self wins over name", []string{"m1", "w1"}, map[string]string{"NAME": "w1", "SELF": "true"}, `[{"ID":"id-m1","Description":{"Hostname":"m1"}}]`, ""},
+		{"names with a missing one", []string{"m1", "w1"}, map[string]string{"NAME": "w1, nope\nid-m1"}, `[{"Description":{"Hostname":"w1"},"ID":"id-w1"},{"Description":{"Hostname":"m1"},"ID":"id-m1"}]`, ""},
+		{"self", []string{"m1", "w1"}, map[string]string{"SELF": "true"}, `[{"Description":{"Hostname":"m1"},"ID":"id-m1"}]`, ""},
+		{"self wins over name", []string{"m1", "w1"}, map[string]string{"NAME": "w1", "SELF": "true"}, `[{"Description":{"Hostname":"m1"},"ID":"id-m1"}]`, ""},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {

@@ -4,6 +4,7 @@ package main
 
 import (
 	"encoding/csv"
+	"errors"
 	"fmt"
 	"math"
 	"regexp"
@@ -128,9 +129,12 @@ func words(name string) ([]string, error) {
 	var out []string
 	if strings.HasPrefix(v, "[") {
 		doc, err := yamlite.Parse([]byte(v))
+		if err != nil {
+			return nil, yamlErr(name, "starts with [ but is not a list", err)
+		}
 		list, ok := doc.([]any)
-		if err != nil || !ok {
-			return nil, fmt.Errorf("the input %s starts with [ but is not a list: %v", name, err)
+		if !ok {
+			return nil, fmt.Errorf("the input %s starts with [ but is not a list", name)
 		}
 		for _, x := range list {
 			switch x.(type) {
@@ -221,6 +225,16 @@ func csvField(fields ...string) string {
 	return strings.TrimSuffix(b.String(), "\n")
 }
 
+// yamlErr names the input and the line only: the parser quotes the text there, which may be a password
+// not masked yet.
+func yamlErr(name, what string, err error) error {
+	var e *yamlite.Error
+	if errors.As(err, &e) {
+		return fmt.Errorf("the input %s %s: check line %d", name, what, e.Line)
+	}
+	return fmt.Errorf("the input %s %s", name, what)
+}
+
 // yamlInput reads a structured input (YAML or JSON); nil when empty.
 func yamlInput(name string) (any, error) {
 	v := task.Input(name)
@@ -229,7 +243,7 @@ func yamlInput(name string) (any, error) {
 	}
 	doc, err := yamlite.Parse([]byte(v))
 	if err != nil {
-		return nil, fmt.Errorf("the input %s is not valid YAML: %v", name, err)
+		return nil, yamlErr(name, "is not valid YAML", err)
 	}
 	if doc == nil {
 		return nil, fmt.Errorf("the input %s holds no value", name)
@@ -266,7 +280,7 @@ func asFields(what string, v any, keys ...string) (*fields, error) {
 	}
 	for k := range m {
 		if !strings.Contains(" "+strings.Join(keys, " ")+" ", " "+k+" ") {
-			return nil, fmt.Errorf("%s has the unknown key %q (known: %s)", what, k, strings.Join(keys, ", "))
+			return nil, fmt.Errorf("%s has the unknown key %q (known: %s)", what, beforeEq(k), strings.Join(keys, ", "))
 		}
 	}
 	return &fields{what: what, m: m}, nil
@@ -387,14 +401,21 @@ func (f *fields) dict(k string) (map[string]string, error) {
 		}
 		switch mv.(type) {
 		case []any, map[string]any:
-			return nil, fmt.Errorf("%s key %s has a nested value at %q", f.what, k, mk)
+			return nil, fmt.Errorf("%s key %s has a nested value at %q", f.what, k, beforeEq(mk))
 		}
 		if hasCtl(mk+s) || strings.ContainsRune(mk+s, '\t') || strings.ContainsAny(mk, "= ") || mk == "" || strings.HasPrefix(mk, "-") {
-			return nil, fmt.Errorf("%s key %s has a bad entry %q", f.what, k, mk)
+			// Only the part before =: an unquoted o: user=u,password=p in a flow mapping makes password=p a key.
+			return nil, fmt.Errorf("%s key %s has a bad entry %q", f.what, k, beforeEq(mk))
 		}
 		out[mk] = s
 	}
 	return out, nil
+}
+
+// beforeEq is s up to its first =, for an error that must not show an option's value.
+func beforeEq(s string) string {
+	k, _, _ := strings.Cut(s, "=")
+	return k
 }
 
 // octal reads a file mode written as octal digits (0440 or 440), at most 07777.
@@ -415,5 +436,33 @@ func sensitive(k, v string) bool {
 			return true
 		}
 	}
-	return false
+	return userinfo(s)
+}
+
+var userinfoRe = regexp.MustCompile(`://[^/\s]*@`)
+
+// userinfo says whether s holds a URL with a user (and maybe a password) before its host.
+func userinfo(s string) bool { return userinfoRe.MatchString(s) }
+
+// shown is the text of a command, args, healthcheck or labels item as the diff shows it. Each line is one
+// label, one argument or a whole shell command line; one that looks like a credential is hidden: only its
+// value when it is key=value, the whole line otherwise. A bare flag naming a credential (--requirepass)
+// stays, and the next line, its value, is hidden.
+func shown(v string) string {
+	lines, after := strings.Split(v, "\n"), false
+	for i, line := range lines {
+		k, val, eq := strings.Cut(line, "=")
+		bad, word := sensitive(line, ""), !strings.ContainsAny(line, " \t")
+		switch {
+		case after:
+			lines[i] = hidden(line)
+		case !bad:
+		case eq && k != "" && !strings.ContainsAny(k, " \t"):
+			lines[i] = k + "=" + hidden(val)
+		case !strings.HasPrefix(line, "-") || !word:
+			lines[i] = hidden(line)
+		}
+		after = bad && !eq && word && strings.HasPrefix(line, "-")
+	}
+	return strings.Join(lines, "\n")
 }

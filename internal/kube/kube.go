@@ -13,7 +13,9 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
+	"unicode/utf8"
 
 	"minzo.dev/plugins/internal/cmdrun"
 	"minzo.dev/plugins/internal/task"
@@ -35,11 +37,48 @@ type Client struct {
 var helmClusterEnv = []string{"HELM_KUBEAPISERVER=", "HELM_KUBETOKEN=", "HELM_KUBECONTEXT=", "HELM_KUBECAFILE=",
 	"HELM_KUBEASUSER=", "HELM_KUBEASGROUPS=", "HELM_KUBEINSECURE_SKIP_TLS_VERIFY=", "HELM_KUBETLS_SERVER_NAME="}
 
+// secrets are the values given to Secret, replaced by *** in a failed command's stderr before it is cut.
+// Package-wide, not in a Client: Open and tasks register secrets before a Client exists.
+var secrets []string
+
 // Secret masks s in the step log from now on. A value of only blanks is skipped: it would mask every space.
 func Secret(s string) {
 	if strings.TrimSpace(s) != "" {
+		secrets = append(secrets, s)
 		fmt.Fprintf(task.Out, "##mz[task.setsecret]%s\n", task.Escape(s))
 	}
+}
+
+// minHidden is the shortest secret hide replaces: a shorter one would turn every word holding it into
+// noise, and a cut cannot split off a useful part of it.
+const minHidden = 4
+
+// hide replaces every registered secret in s with ***, the longest first so a secret holding another
+// is replaced whole.
+func hide(s string) string {
+	if len(secrets) == 0 {
+		return s
+	}
+	l := slices.Clone(secrets)
+	slices.SortFunc(l, func(a, b string) int { return len(b) - len(a) })
+	pairs := make([]string, 0, 2*len(l))
+	for _, v := range l {
+		if len(v) >= minHidden {
+			pairs = append(pairs, v, "***")
+		}
+	}
+	return strings.NewReplacer(pairs...).Replace(s)
+}
+
+// cut keeps at most n bytes of s, ending at a rune boundary, and marks a cut with " ...".
+func cut(s string, n int) string {
+	if len(s) <= n {
+		return s
+	}
+	for n > 0 && !utf8.RuneStart(s[n]) {
+		n--
+	}
+	return s[:n] + " ..."
 }
 
 // realExec runs the real command; a read logs nothing, as a get can show a Secret.
@@ -359,16 +398,14 @@ func (c *Client) do(tool string, cmd cmdrun.Cmd, change bool) (cmdrun.Result, er
 	if errors.Is(err, exec.ErrNotFound) {
 		return res, fmt.Errorf("%s is not on PATH: install it on the agent's machine", tool)
 	}
-	msg := strings.TrimSpace(res.Stderr)
+	// Secrets go before the cut: a cut secret would no longer match the log's mask.
+	msg := strings.TrimSpace(hide(res.Stderr))
 	if msg == "" {
-		msg = err.Error()
+		msg = hide(err.Error())
 	} else if res.RC < 0 { // timed out or killed: say so, not only what it printed
-		msg = err.Error() + ": " + msg
+		msg = hide(err.Error()) + ": " + msg
 	}
-	if len(msg) > 500 {
-		msg = msg[:500] + " ..."
-	}
-	return res, fmt.Errorf("%s %s: %s", tool, strings.Join(args[:min(2, len(args))], " "), msg)
+	return res, fmt.Errorf("%s %s: %s", tool, strings.Join(args[:min(2, len(args))], " "), cut(msg, 500))
 }
 
 // Get reads one object with `kubectl get <kind> <name> <extra...> -o json --ignore-not-found`.

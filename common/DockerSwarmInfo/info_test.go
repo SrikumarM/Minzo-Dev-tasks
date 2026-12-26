@@ -315,7 +315,42 @@ func TestVerboseHidesSecrets(t *testing.T) {
 	if strings.Contains(log, "S3cretPw") || strings.Contains(string(b), "S3cretPw") {
 		t.Errorf("a secret leaked:\n%s\n%s", log, b)
 	}
-	for _, want := range []string{`"DB_PASSWORD=(hidden)"`, `"MODE=(hidden)"`, `"o":"(hidden)"`, `"type":"cifs"`, `"mode":"blocking"`} {
+	for _, want := range []string{`"DB_PASSWORD=(hidden)"`, `"MODE=(hidden)"`, `"o":"(hidden)"`, `"type":"(hidden)"`, `"mode":"(hidden)"`} {
+		if !strings.Contains(string(b), want) {
+			t.Errorf("%s missing in %s", want, b)
+		}
+	}
+}
+
+// Command words after the program, credential-like labels, every driver option value and URL users and
+// queries are hidden too, in the verbose lists and in swarmFacts.
+func TestVerboseHidesCommandsLabelsURLs(t *testing.T) {
+	d := newDaemon("active", true)
+	inner := d.f.Reply
+	d.f.Reply = func(args []string) (cmdrun.Result, error) {
+		switch strings.Join(args[:3], " ") {
+		case "info --format {{json .Swarm}}":
+			return cmdrun.Result{Stdout: `{"LocalNodeState":"active","ControlAvailable":true,"Cluster":{"ID":"cl1","Spec":{"Labels":{"x.token":"CLTOK"},` +
+				`"TaskDefaults":{"LogDriver":{"Name":"loki","Options":{"loki-url":"https://u:LOKIKEY@logs/push"}}},` +
+				`"CAConfig":{"ExternalCAs":[{"URL":"https://u:CAPW@ca/sign?k=QSIG","Options":{"x":"CAOPT"}}]}}}}`}, nil
+		case "inspect --type service":
+			return cmdrun.Result{Stdout: `[{"ID":"s1","Spec":{"Labels":{"team":"web","basicauth":"HASH1","hook2":"https://h/x?sig=QSIG2"},"TaskTemplate":{"ContainerSpec":{"Image":"redis:7",` +
+				`"Command":["redis-server","--requirepass","CMDPW"],"Args":["--db-password=ARGPW"],"Healthcheck":{"Test":["CMD-SHELL","curl -u a:HCPW h"]}},` +
+				`"Networks":[{"Target":"n1","DriverOpts":{"k":"NETOPT"}}]}}}]`}, nil
+		}
+		return inner(args)
+	}
+	log, result, err := try(t, d, map[string]string{"SERVICES": "true", "VERBOSEOUTPUT": "true"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	b, _ := json.Marshal(result)
+	for _, s := range []string{"CLTOK", "LOKIKEY", "CAPW", "QSIG", "CAOPT", "HASH1", "CMDPW", "ARGPW", "HCPW", "NETOPT", "QSIG2"} {
+		if strings.Contains(log, s) || strings.Contains(string(b), s) {
+			t.Errorf("%s leaked: %s", s, b)
+		}
+	}
+	for _, want := range []string{`"team":"web"`, `"redis-server"`, `"CMD-SHELL"`, `"URL":"https://ca/sign"`} {
 		if !strings.Contains(string(b), want) {
 			t.Errorf("%s missing in %s", want, b)
 		}

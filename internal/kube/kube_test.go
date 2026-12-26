@@ -27,6 +27,7 @@ var inputs = []string{"connection", "kubeconfig", "context", "host", "apiKey", "
 // setInputs sets the inputs and connection values; a key starting with MZ_ is set as it is.
 func setInputs(t *testing.T, in map[string]string) {
 	t.Helper()
+	secrets = nil // one task run each
 	t.Setenv("MZ_TEMP", t.TempDir())
 	for _, k := range inputs {
 		t.Setenv("INPUT_"+strings.ToUpper(k), "")
@@ -362,5 +363,26 @@ func TestSecretsEnvAndStops(t *testing.T) {
 	if _, err := c.Kubectl(cmdrun.Cmd{Argv: []string{"wait", "x"}}); err == nil || !strings.Contains(err.Error(), "did not end within 5s") ||
 		!strings.Contains(err.Error(), "W1226 some note") {
 		t.Errorf("timeout: %v", err)
+	}
+}
+
+// A registered secret that crosses byte 500 of stderr is replaced whole, and the cut keeps whole runes.
+func TestStderrSecretsAndCut(t *testing.T) {
+	task.Out = io.Discard
+	setInputs(t, nil)
+	long := "TOPSECRET-" + strings.Repeat("z", 40)
+	Secret(long)
+	Secret("TOPSECRET")
+	stderr := strings.Repeat("a", 480) + long + strings.Repeat("b", 100)
+	f := &Fake{Reply: func([]string) (cmdrun.Result, error) {
+		return cmdrun.Result{RC: 1, Stderr: stderr}, errors.New("exit 1")
+	}}
+	c, _ := Open(f.Exec)
+	_, err := c.Helm(cmdrun.Cmd{Argv: []string{"list"}})
+	if err == nil || strings.Contains(err.Error(), "TOPSECRET") || strings.Contains(err.Error(), "zzz") || !strings.Contains(err.Error(), "a***b") {
+		t.Errorf("secret across the cut: %v", err)
+	}
+	if got := cut(strings.Repeat("a", 499)+"é", 500); got != strings.Repeat("a", 499)+" ..." {
+		t.Errorf("cut %q", got)
 	}
 }

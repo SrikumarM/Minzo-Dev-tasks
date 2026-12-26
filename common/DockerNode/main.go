@@ -4,10 +4,10 @@
 package main
 
 import (
-	"bytes"
 	"encoding/json"
 	"fmt"
 	"maps"
+	"net/url"
 	"regexp"
 	"slices"
 	"strings"
@@ -71,7 +71,11 @@ func run(r *task.Run, exec docker.ExecFunc) error {
 	}
 	defer c.Close()
 
-	raw, found, err := docker.Inspect[json.RawMessage](c, "node", name)
+	id, err := resolve(c, name, role == "manager")
+	if err != nil {
+		return err
+	}
+	raw, found, err := docker.Inspect[json.RawMessage](c, "node", id)
 	if err != nil {
 		return err
 	}
@@ -81,8 +85,7 @@ func run(r *task.Run, exec docker.ExecFunc) error {
 			return fmt.Errorf("read the node %s: %w", name, err)
 		}
 	}
-	// Docker also matches an ID prefix: a node found by one counts as missing, so the wrong node is never changed.
-	if !found || cur.ID != name && cur.Description.Hostname != name {
+	if !found || cur.ID != id {
 		return fmt.Errorf("the node %s is not in the swarm", name)
 	}
 	var flags, what []string
@@ -126,13 +129,140 @@ func run(r *task.Run, exec docker.ExecFunc) error {
 			}
 		}
 	}
-	out := ""
-	var b bytes.Buffer
-	if json.Compact(&b, raw) == nil {
-		out = b.String()
-	}
-	task.SetOutput("node", out)
+	task.SetOutput("node", redact(raw))
 	return nil
+}
+
+// redact is the node's inspect JSON, compact, with what can hold a credential hidden (see clean); "" when
+// there is none.
+func redact(raw []byte) string {
+	var v any
+	if json.Unmarshal(raw, &v) != nil {
+		return ""
+	}
+	clean(v)
+	b, _ := json.Marshal(v)
+	return string(b)
+}
+
+// sensitive says whether a key or value names a password, token, secret, key or auth.
+func sensitive(k, v string) bool {
+	s := strings.ToLower(k + "=" + v)
+	for _, w := range []string{"pass", "secret", "token", "key", "cred", "auth"} {
+		if strings.Contains(s, w) {
+			return true
+		}
+	}
+	return false
+}
+
+var userinfoRe = regexp.MustCompile(`://[^/\s]*@`)
+
+// userinfo says whether s holds a URL with a user (and maybe a password) before its host.
+func userinfo(s string) bool { return userinfoRe.MatchString(s) }
+
+// clean hides, anywhere in v: every driver option value (Options and DriverOpts mappings), every Env
+// value, every word of Args, Command and Healthcheck Test but a first one that is a plain program name,
+// label values that look like credentials or hold a URL user; and it drops the user and query of every
+// other URL. The same rule as the other Docker tasks' outputs.
+func clean(v any) {
+	switch x := v.(type) {
+	case map[string]any:
+		for k, c := range x {
+			m, isMap := c.(map[string]any)
+			l, isList := c.([]any)
+			switch {
+			case isMap && (k == "Options" || k == "DriverOpts"):
+				for mk := range m {
+					m[mk] = "(hidden)"
+				}
+			case isMap && k == "Labels":
+				for mk, mv := range m {
+					if s := fmt.Sprint(mv); sensitive(mk, s) || userinfo(s) {
+						m[mk] = "(hidden)"
+					} else {
+						m[mk] = cleanURL(mv)
+					}
+				}
+			case isList && k == "Env":
+				for i, e := range l {
+					name, _, _ := strings.Cut(fmt.Sprint(e), "=")
+					l[i] = name + "=(hidden)"
+				}
+			case isList && (k == "Args" || k == "Command" || k == "Test"):
+				for i, w := range l {
+					if s := fmt.Sprint(w); i > 0 || strings.HasPrefix(s, "-") || sensitive(s, "") || userinfo(s) {
+						l[i] = "(hidden)"
+					}
+				}
+			default:
+				x[k] = cleanURL(c)
+			}
+		}
+	case []any:
+		for i, c := range x {
+			x[i] = cleanURL(c)
+		}
+	}
+}
+
+// cleanURL is c without the user and query of a URL it is; any other value is cleaned in place.
+func cleanURL(c any) any {
+	s, ok := c.(string)
+	if !ok {
+		clean(c)
+		return c
+	}
+	if !strings.Contains(s, "://") {
+		return s
+	}
+	u, err := url.Parse(s)
+	if err != nil {
+		if userinfo(s) {
+			return "(hidden)"
+		}
+		return s
+	}
+	if u.User == nil && u.RawQuery == "" && !u.ForceQuery {
+		return s
+	}
+	u.User, u.RawQuery, u.ForceQuery = nil, "", false
+	return u.String()
+}
+
+// resolve finds the full ID of the node named by its full ID or exact hostname (never an ID prefix). Each
+// node reports its own hostname, so a hostile node can claim another's: a hostname must match exactly one
+// node, and making a manager needs the full ID.
+func resolve(c *docker.Client, name string, manager bool) (string, error) {
+	res, err := c.Read(cmdrun.Cmd{Argv: []string{"node", "ls", "--format", "{{json .}}"}})
+	if err != nil {
+		return "", err
+	}
+	var hosts []string
+	for _, line := range strings.Split(res.Stdout, "\n") {
+		if strings.TrimSpace(line) == "" {
+			continue
+		}
+		var n struct{ ID, Hostname string }
+		if err := json.Unmarshal([]byte(line), &n); err != nil {
+			return "", fmt.Errorf("read the node list: %w", err)
+		}
+		if n.ID == name {
+			return n.ID, nil
+		}
+		if n.Hostname == name {
+			hosts = append(hosts, n.ID)
+		}
+	}
+	switch {
+	case len(hosts) == 0:
+		return "", fmt.Errorf("the node %s is not in the swarm", name)
+	case manager:
+		return "", fmt.Errorf("role manager needs the node named by its full ID (see docker node ls), not the hostname %s, which the node reports itself", name)
+	case len(hosts) > 1:
+		return "", fmt.Errorf("%d nodes report the hostname %s: name the node by its ID", len(hosts), name)
+	}
+	return hosts[0], nil
 }
 
 // pairs reads a multiLine input of key=value lines. Not task.List: a value may hold commas.
