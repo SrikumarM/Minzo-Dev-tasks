@@ -1,0 +1,115 @@
+# SPDX-License-Identifier: Apache-2.0
+id: 6f3b9d24-8c1e-4a7f-b5d2-0e9a4c7d1f38
+name: DockerSecret
+version: 1.0.0
+friendlyName: Docker secret
+description: Create, replace or remove a Docker swarm secret on the agent's swarm manager, with its labels and optional rolling versions.
+category: Deploy
+minimumAgentVersion: 1.0.0
+demands: []
+inputs:
+  - name: name
+    type: string
+    label: Secret name
+    required: true
+    helpMarkDown: The name of the secret, at most 64 letters, digits and _ . -, starting and ending with a letter or digit. With rollingVersions the secrets are named <name>_v1, <name>_v2 and so on.
+  - name: state
+    type: pickList
+    label: State
+    default: present
+    options:
+      present: Present
+      absent: Absent
+    helpMarkDown: Present creates the secret, or replaces it when its data or a given label differs. Absent removes it (with rollingVersions, every version). A secret that a service uses cannot be removed.
+  - name: data
+    type: multiLine
+    label: Data
+    helpMarkDown: The secret value, exactly as given (use a secret variable; it is masked and goes to docker by standard input, never on a command line). Give this or dataSrc when state is present. Long values belong in a file given as dataSrc.
+  - name: dataIsB64
+    type: boolean
+    label: Data is base64
+    default: false
+    helpMarkDown: Decode data from base64 first, for binary secrets.
+  - name: dataSrc
+    type: filePath
+    label: Data file
+    helpMarkDown: The absolute path of a file on the agent that holds the secret value. Give this or data.
+  - name: labels
+    type: multiLine
+    label: Labels
+    helpMarkDown: One key=value per line. Only the keys given are compared; a different value replaces the secret. Labels the secret has that are not given are kept when it is replaced. The keys dev.minzo.data-hash and dev.minzo.version are the task's own.
+  - name: force
+    type: boolean
+    label: Force
+    default: false
+    helpMarkDown: Replace the secret on every run, even when nothing differs, so every run reports a change. Also replaces a secret made elsewhere, which has no data hash label to compare.
+  - name: rollingVersions
+    type: boolean
+    label: Rolling versions
+    default: false
+    helpMarkDown: Never replace a secret in place; create the next version <name>_v<n+1> instead, so services can move to it one by one. The secretName output is the new name.
+  - name: versionsToKeep
+    type: int
+    label: Versions to keep
+    default: 5
+    helpMarkDown: With rollingVersions, how many versions to keep, the newest counted; older ones are removed (a version a service still uses is kept, with a warning). 0 and 1 keep only the newest; -1 keeps all.
+  - name: templateDriver
+    type: pickList
+    label: Template driver
+    options:
+      golang: Go templates
+    helpMarkDown: Treat the data as a template that swarm fills in for each task of a service. Empty leaves an existing secret's setting as it is.
+  - name: dockerHost
+    type: string
+    label: Docker host
+    helpMarkDown: The daemon to use, as unix:///var/run/docker.sock, npipe:////./pipe/docker_engine or tcp://host:2376. It must be a swarm manager. Empty uses the docker CLI's default on the agent. ssh:// hosts are not supported.
+  - name: tls
+    type: boolean
+    label: Use TLS
+    default: false
+    helpMarkDown: Talk to a tcp:// daemon over TLS without checking its certificate.
+  - name: validateCerts
+    type: boolean
+    label: Check the daemon's certificate
+    default: false
+    helpMarkDown: Talk to a tcp:// daemon over TLS and check its certificate against caPath (or the agent user's ~/.docker/ca.pem).
+  - name: caPath
+    type: filePath
+    label: CA certificate
+    helpMarkDown: The CA certificate that signed the daemon's certificate, as a PEM file on the agent or the PEM text itself.
+  - name: clientCert
+    type: filePath
+    label: Client certificate
+    helpMarkDown: The client certificate for a daemon that asks for one, as a PEM file on the agent or the PEM text. Needs clientKey.
+  - name: clientKey
+    type: filePath
+    label: Client key
+    helpMarkDown: The client certificate's private key, as a PEM file on the agent or the PEM text (for example a secret variable, which is masked). Needs clientCert.
+  - name: apiVersion
+    type: string
+    label: API version
+    default: auto
+    helpMarkDown: The Docker API version to use, such as 1.47, or auto to agree it with the daemon.
+  - name: timeout
+    type: int
+    label: Timeout (seconds)
+    default: 60
+    helpMarkDown: How long each docker command may run, 1 to 86400 seconds; 0 means no limit.
+  - name: debug
+    type: boolean
+    label: Debug
+    default: false
+    helpMarkDown: Run the docker CLI with debug output.
+  - name: checkOnly
+    type: boolean
+    label: Check only
+    default: false
+    helpMarkDown: Report what would change and change nothing.
+outputs:
+  - name: changed
+  - name: secretId
+  - name: secretName
+execution:
+  process:
+    target: bin/task
+    platforms: [linux-x64, windows-x64]

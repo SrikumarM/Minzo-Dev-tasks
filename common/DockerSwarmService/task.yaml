@@ -1,0 +1,261 @@
+# SPDX-License-Identifier: Apache-2.0
+id: 88907952-c9b7-4ad6-8580-7669642f5c2e
+name: DockerSwarmService
+version: 1.0.0
+friendlyName: Docker swarm service
+description: Create, update or remove a Docker swarm service on the swarm manager the agent's Docker daemon is, with its image, command, environment, mounts, networks, ports, replicas, placement, resources, policies and health check.
+category: Deploy
+minimumAgentVersion: 1.0.0
+demands: []
+inputs:
+  - name: name
+    type: string
+    label: Service name
+    required: true
+    helpMarkDown: The name of the service. Up to 63 letters, digits and _ . -, starting with a letter or digit. A service ID is not taken as its name.
+  - name: state
+    type: pickList
+    label: State
+    default: present
+    options:
+      present: Present
+      absent: Absent
+    helpMarkDown: Present creates the service when it is missing and changes the options given that differ, in place with a rolling update; absent removes it when it exists. Options left empty are not compared and stay as they are. A list or mapping option given is the whole set, so entries the service has that are not given are removed.
+  - name: image
+    type: string
+    label: Image
+    helpMarkDown: The image the tasks run, such as nginx:1.27 or registry.example.com/app@sha256:... Needed to create the service. A digest the CLI stored is only compared when the image given has one.
+  - name: resolveImage
+    type: boolean
+    label: Resolve the image digest
+    default: false
+    helpMarkDown: True reads the digest the image's tag has now in its registry (needs the docker buildx plugin and access to the registry on the agent) and updates the service when it moved, so a new push under the same tag is rolled out and every node runs the same build. False keeps the image as written and does not compare a digest the service has.
+  - name: command
+    type: multiLine
+    label: Command
+    helpMarkDown: Replaces the image's entrypoint. One line split into words as a shell would (quotes and backslashes, nothing expanded), or a YAML list such as ["/app/server", "--port", "80"].
+  - name: commandAsArgs
+    type: boolean
+    label: Command as arguments
+    default: false
+    helpMarkDown: True passes command as the arguments to the image's entrypoint instead of replacing the entrypoint. args must then be empty.
+  - name: args
+    type: multiLine
+    label: Arguments
+    helpMarkDown: The arguments passed to the entrypoint, written like command.
+  - name: env
+    type: multiLine
+    label: Environment variables
+    helpMarkDown: One NAME=value per line. With envFiles, the whole set of variables the tasks get. Values never reach a command line or the log; they are hidden in the diff and in the swarmService output. A change to an existing service's variable named like PATH, HOME, TMP, DOCKER_*, LD_*, GODEBUG or *_PROXY fails with a clear error, as its value would have to pass through the CLI's own environment. Remove the service first to set one.
+  - name: envFiles
+    type: multiLine
+    label: Environment files
+    helpMarkDown: Files on the agent, one path per line, each with NAME=value lines (# starts a comment). Read in order; env wins over them.
+  - name: mounts
+    type: multiLine
+    label: Mounts
+    helpMarkDown: "A YAML or JSON list of mounts, each with target and optionally source, type (bind, the default, volume, tmpfs or npipe), readonly, propagation (bind), labels, noCopy and driverConfig {name, options} (volume), tmpfsSize and tmpfsMode (tmpfs, mode in octal digits). Driver option values that look like a password are masked in the log; they still pass on the docker command line. Example: `[{source: data, target: /var/lib/app, type: volume}]`."
+  - name: networks
+    type: multiLine
+    label: Networks
+    helpMarkDown: "A YAML or JSON list of networks, each a name or ID, or a mapping with name, aliases and options (driver options). Each network must exist. Aliases and options are taken in lower case, as the docker CLI does. An empty list [] removes every network. Example: `[web, {name: backend, aliases: [api]}]`."
+  - name: publish
+    type: multiLine
+    label: Published ports
+    helpMarkDown: "A YAML or JSON list of ports, each with targetPort and optionally publishedPort (empty lets the swarm pick one), protocol (tcp, the default, udp or sctp) and mode (ingress, the default, or host). Example: `[{publishedPort: 8080, targetPort: 80}]`."
+  - name: mode
+    type: pickList
+    label: Mode
+    options:
+      replicated: Replicated
+      global: Global (one task per node)
+      replicated-job: Replicated job (runs to completion)
+    helpMarkDown: How the swarm runs the tasks. Empty makes a replicated service and does not compare the mode. A different mode removes the service and creates it again with only the options given.
+  - name: replicas
+    type: int
+    label: Replicas
+    helpMarkDown: How many tasks a replicated service runs (for a job, how many runs must complete). Empty or -1 leaves it as it is (1 for a new service).
+  - name: placement
+    type: multiLine
+    label: Placement
+    helpMarkDown: "A YAML or JSON mapping with constraints (a list such as node.role==manager), preferences (a list such as [{spread: node.labels.zone}]) and replicasMaxPerNode. Only the keys given are compared."
+  - name: limits
+    type: multiLine
+    label: Resource limits
+    helpMarkDown: "A YAML or JSON mapping with cpus (such as 0.5) and memory (such as 512m) each task may use at most. Example: `{cpus: 1, memory: 1g}`."
+  - name: reservations
+    type: multiLine
+    label: Resource reservations
+    helpMarkDown: A YAML or JSON mapping with cpus and memory each task needs free on a node, written like limits.
+  - name: restartConfig
+    type: multiLine
+    label: Restart policy
+    helpMarkDown: "A YAML or JSON mapping with condition (none, on-failure or any), delay, maxAttempts and window. Times are such as 5s or 1m30s. Only the keys given are compared."
+  - name: updateConfig
+    type: multiLine
+    label: Update policy
+    helpMarkDown: "A YAML or JSON mapping with parallelism, delay, failureAction (continue, pause or rollback), monitor, maxFailureRatio (0 to 1) and order (stop-first or start-first). Only the keys given are compared."
+  - name: rollbackConfig
+    type: multiLine
+    label: Rollback policy
+    helpMarkDown: A YAML or JSON mapping like updateConfig, for rolling back a failed update; failureAction is continue or pause.
+  - name: healthcheck
+    type: multiLine
+    label: Health check
+    helpMarkDown: "A YAML or JSON mapping with test, interval, timeout, retries and startPeriod. test is one command line run by the image's shell (or [CMD-SHELL, <line>]), or NONE to turn off the image's check. Example: `{test: curl -f http://localhost/, interval: 30s, retries: 3}`."
+  - name: labels
+    type: multiLine
+    label: Service labels
+    helpMarkDown: One key=value per line; the whole set of labels of the service.
+  - name: containerLabels
+    type: multiLine
+    label: Container labels
+    helpMarkDown: One key=value per line; the whole set of labels of the service's containers.
+  - name: secrets
+    type: multiLine
+    label: Secrets
+    helpMarkDown: "A YAML or JSON list of swarm secrets the tasks get, each with secretName and optionally secretId (checked against the secret), filename (default the name, under /run/secrets), uid, gid and mode (octal digits, default 0444)."
+  - name: configs
+    type: multiLine
+    label: Configs
+    helpMarkDown: A YAML or JSON list of swarm configs the tasks get, each with configName and optionally configId, filename, uid, gid and mode, like secrets.
+  - name: user
+    type: string
+    label: User
+    helpMarkDown: The user (and group) the tasks run as, as name, UID, name:group or UID:GID.
+  - name: workingDir
+    type: string
+    label: Working directory
+    helpMarkDown: The absolute path the command starts in inside the container.
+  - name: hostname
+    type: string
+    label: Host name
+    helpMarkDown: The containers' host name; it may use templates such as {{.Task.Slot}}.
+  - name: hosts
+    type: multiLine
+    label: Host entries
+    helpMarkDown: One hostname=IP per line for the containers' hosts file; the whole set.
+  - name: dns
+    type: multiLine
+    label: DNS servers
+    helpMarkDown: IP addresses of DNS servers, one per line or separated by commas; the whole set.
+  - name: dnsSearch
+    type: multiLine
+    label: DNS search domains
+    helpMarkDown: Search domains, one per line or separated by commas; the whole set.
+  - name: dnsOptions
+    type: multiLine
+    label: DNS options
+    helpMarkDown: Resolver options such as ndots:2, one per line or separated by commas; the whole set.
+  - name: groups
+    type: multiLine
+    label: Extra groups
+    helpMarkDown: Supplementary groups of the user, names or IDs, one per line or separated by commas; the whole set.
+  - name: capAdd
+    type: multiLine
+    label: Capabilities to add
+    helpMarkDown: Linux capabilities such as NET_ADMIN, one per line or separated by commas, or ALL; the whole set.
+  - name: capDrop
+    type: multiLine
+    label: Capabilities to drop
+    helpMarkDown: Linux capabilities to take away, written like capAdd; the whole set. A capability cannot be in both.
+  - name: sysctls
+    type: multiLine
+    label: Kernel parameters
+    helpMarkDown: One name=value per line, such as net.core.somaxconn=1024; the whole set.
+  - name: init
+    type: boolean
+    label: Init process
+    helpMarkDown: True runs an init process in each container that forwards signals and reaps processes. Leave empty to keep it as it is.
+  - name: readOnly
+    type: boolean
+    label: Read-only root file system
+    helpMarkDown: True mounts the containers' root file system read-only. Leave empty to keep it as it is.
+  - name: tty
+    type: boolean
+    label: Terminal
+    helpMarkDown: True gives each container a pseudo terminal. Leave empty to keep it as it is.
+  - name: stopGracePeriod
+    type: string
+    label: Stop grace period
+    helpMarkDown: How long a task may take to stop before it is killed, such as 10s or 1m.
+  - name: stopSignal
+    type: string
+    label: Stop signal
+    helpMarkDown: The signal that asks a task to stop, such as SIGTERM or SIGQUIT.
+  - name: endpointMode
+    type: pickList
+    label: Endpoint mode
+    options:
+      vip: Virtual IP
+      dnsrr: DNS round robin
+    helpMarkDown: How other services reach this one. Empty does not compare it (vip for a new service).
+  - name: logging
+    type: multiLine
+    label: Logging
+    helpMarkDown: "A YAML or JSON mapping with driver and options, such as `{driver: json-file, options: {max-size: 10m}}`. options given are the whole set; option values that look like a password or token are masked in the log."
+  - name: forceUpdate
+    type: boolean
+    label: Force update
+    default: false
+    helpMarkDown: Restart every task with a rolling update on every run, even when nothing differs, so every run reports a change.
+  - name: dockerHost
+    type: string
+    label: Docker host
+    helpMarkDown: The daemon to use, as unix:///var/run/docker.sock, npipe:////./pipe/docker_engine or tcp://host:2376. Empty uses the docker CLI's default on the agent. ssh:// hosts are not supported. It must be a swarm manager.
+  - name: tls
+    type: boolean
+    label: Use TLS
+    default: false
+    helpMarkDown: Talk to a tcp:// daemon over TLS without checking its certificate.
+  - name: validateCerts
+    type: boolean
+    label: Check the daemon's certificate
+    default: false
+    helpMarkDown: Talk to a tcp:// daemon over TLS and check its certificate against caPath (or the agent user's ~/.docker/ca.pem).
+  - name: caPath
+    type: filePath
+    label: CA certificate
+    helpMarkDown: The CA certificate that signed the daemon's certificate, as a PEM file on the agent or the PEM text itself.
+  - name: clientCert
+    type: filePath
+    label: Client certificate
+    helpMarkDown: The client certificate for a daemon that asks for one, as a PEM file on the agent or the PEM text. Needs clientKey.
+  - name: clientKey
+    type: filePath
+    label: Client key
+    helpMarkDown: The client certificate's private key, as a PEM file on the agent or the PEM text (for example a secret variable, which is masked). Needs clientCert.
+  - name: apiVersion
+    type: string
+    label: API version
+    default: auto
+    helpMarkDown: The Docker API version to use, such as 1.47, or auto to agree it with the daemon.
+  - name: timeout
+    type: int
+    label: Timeout (seconds)
+    default: 60
+    helpMarkDown: How long each docker command may run, 1 to 86400 seconds; 0 means no limit. Create and update do not wait for the tasks to start.
+  - name: debug
+    type: boolean
+    label: Debug
+    default: false
+    helpMarkDown: Run the docker CLI with debug output.
+  - name: checkOnly
+    type: boolean
+    label: Check only
+    default: false
+    helpMarkDown: Report what would change and change nothing.
+  - name: diff
+    type: boolean
+    label: Show the difference
+    default: false
+    helpMarkDown: Log the options given, as the service has them and as they will be.
+outputs:
+  - name: changed
+  - name: swarmService
+  - name: rebuilt
+  - name: changes
+execution:
+  process:
+    target: bin/task
+    platforms: [linux-x64, windows-x64]

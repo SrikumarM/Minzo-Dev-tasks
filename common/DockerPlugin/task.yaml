@@ -1,0 +1,106 @@
+# SPDX-License-Identifier: Apache-2.0
+id: a41d7e93-5b2c-4f80-8e6a-c39f1b07d2e4
+name: DockerPlugin
+version: 1.0.0
+friendlyName: Docker plugin
+description: Install, configure, enable, disable or remove a Docker managed plugin on the agent's Docker daemon.
+category: Deploy
+minimumAgentVersion: 1.0.0
+demands: []
+inputs:
+  - name: pluginName
+    type: string
+    label: Plugin
+    required: true
+    helpMarkDown: The plugin to install, as a reference such as vieux/sshfs:latest or registry.example.com/team/plugin:1.2. It is also the plugin's local name unless alias is given. A digest reference (name@sha256:...) needs an alias. Changing it for an installed plugin does not upgrade the plugin.
+  - name: alias
+    type: string
+    label: Alias
+    helpMarkDown: The local name to install the plugin under, and to find it by on later runs. Empty uses pluginName.
+  - name: state
+    type: pickList
+    label: State
+    default: present
+    options:
+      present: Present (installed, enabled or not)
+      enable: Enabled
+      disable: Disabled
+      absent: Absent
+    helpMarkDown: Present installs the plugin when it is missing and leaves it disabled; an installed plugin keeps its enabled state. Enable installs it when missing and enables it. Disable disables an installed plugin (it fails when the plugin is not installed). Absent removes it.
+  - name: pluginOptions
+    type: multiLine
+    label: Plugin settings
+    helpMarkDown: One NAME=value per line, the plugin's environment settings, set at install and compared on later runs (only the names given). Changing a setting of an enabled plugin disables it, sets the value and enables it again. The values reach the docker command line and the log, so do not put a password here.
+  - name: forceRemove
+    type: boolean
+    label: Remove even when enabled
+    default: false
+    helpMarkDown: With absent, remove the plugin even when it is enabled. Without it, an enabled plugin is not removed and the step fails.
+  - name: enableTimeout
+    type: int
+    label: Enable timeout (seconds)
+    default: 0
+    helpMarkDown: How long the daemon waits for the plugin to start when enabling it, 0 to 86400 seconds; 0 uses the docker CLI's default (30 seconds).
+  - name: grantAllPermissions
+    type: boolean
+    label: Grant all permissions
+    default: false
+    helpMarkDown: Grant every permission the plugin asks for at install (such as host networking, mounts or capabilities). Without it, a plugin that asks for any permission is not installed and the step fails; the log shows what it asked for. Read that list before turning this on.
+  - name: dockerHost
+    type: string
+    label: Docker host
+    helpMarkDown: The daemon to use, as unix:///var/run/docker.sock, npipe:////./pipe/docker_engine or tcp://host:2376. Empty uses the docker CLI's default on the agent. ssh:// hosts are not supported.
+  - name: tls
+    type: boolean
+    label: Use TLS
+    default: false
+    helpMarkDown: Talk to a tcp:// daemon over TLS without checking its certificate.
+  - name: validateCerts
+    type: boolean
+    label: Check the daemon's certificate
+    default: false
+    helpMarkDown: Talk to a tcp:// daemon over TLS and check its certificate against caPath (or the agent user's ~/.docker/ca.pem).
+  - name: caPath
+    type: filePath
+    label: CA certificate
+    helpMarkDown: The CA certificate that signed the daemon's certificate, as a PEM file on the agent or the PEM text itself.
+  - name: clientCert
+    type: filePath
+    label: Client certificate
+    helpMarkDown: The client certificate for a daemon that asks for one, as a PEM file on the agent or the PEM text. Needs clientKey.
+  - name: clientKey
+    type: filePath
+    label: Client key
+    helpMarkDown: The client certificate's private key, as a PEM file on the agent or the PEM text (for example a secret variable, which is masked). Needs clientCert.
+  - name: apiVersion
+    type: string
+    label: API version
+    default: auto
+    helpMarkDown: The Docker API version to use, such as 1.47, or auto to agree it with the daemon.
+  - name: timeout
+    type: int
+    label: Timeout (seconds)
+    default: 0
+    helpMarkDown: How long each docker command may run, 1 to 86400 seconds; 0 means no limit (an install downloads the plugin, which can take long).
+  - name: debug
+    type: boolean
+    label: Debug
+    default: false
+    helpMarkDown: Run the docker CLI with debug output.
+  - name: checkOnly
+    type: boolean
+    label: Check only
+    default: false
+    helpMarkDown: Report what would change and change nothing.
+  - name: diff
+    type: boolean
+    label: Show the difference
+    default: false
+    helpMarkDown: Log the plugin's enabled state and the settings given in pluginOptions, before and after the change.
+outputs:
+  - name: changed
+  - name: plugin
+execution:
+  process:
+    target: bin/task
+    platforms: [linux-x64, windows-x64]

@@ -1,0 +1,24 @@
+# SPDX-License-Identifier: Apache-2.0
+task: DockerContainerExec
+container
+argv
+command
+chdir
+env
+user
+stdin
+stdinAddNewline
+stripEmptyEnds
+tty
+detach
+dockerHost
+tls
+validateCerts
+caPath
+clientCert
+clientKey
+apiVersion
+timeout
+debug
+tlsHostname skip: the docker CLI has no setting for the TLS server name; it checks the name in dockerHost
+useSshClient skip: ssh:// daemons are refused, the agent runs on the Docker machine

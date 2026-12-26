@@ -1,0 +1,92 @@
+# SPDX-License-Identifier: Apache-2.0
+id: c3b75f60-ce65-46b2-a057-c80de96c786d
+name: DockerImageRemove
+version: 1.0.0
+friendlyName: Docker image remove
+description: Remove an image name, or an image, from the agent's Docker daemon when it is there.
+category: Deploy
+minimumAgentVersion: 1.0.0
+demands: []
+inputs:
+  - name: name
+    type: string
+    label: Image
+    required: true
+    helpMarkDown: The image to remove, as a name such as app or app:1.0, a name with a digest, or a full image ID sha256:<64 hex>. A name removes only that name while the image has others; the image goes with its last name.
+  - name: tag
+    type: string
+    label: Tag
+    default: latest
+    helpMarkDown: The tag to remove when the name has no tag or digest.
+  - name: force
+    type: boolean
+    label: Force
+    default: false
+    helpMarkDown: Remove the image even when other names point to it (with an image ID) or a stopped container uses it.
+  - name: prune
+    type: boolean
+    label: Remove unnamed parents
+    default: true
+    helpMarkDown: Also delete the image's parent layers that no other image uses and that have no name.
+  - name: dockerHost
+    type: string
+    label: Docker host
+    helpMarkDown: The daemon to use, as unix:///var/run/docker.sock, npipe:////./pipe/docker_engine or tcp://host:2376. Empty uses the docker CLI's default on the agent. ssh:// hosts are not supported.
+  - name: tls
+    type: boolean
+    label: Use TLS
+    default: false
+    helpMarkDown: Talk to a tcp:// daemon over TLS without checking its certificate.
+  - name: validateCerts
+    type: boolean
+    label: Check the daemon's certificate
+    default: false
+    helpMarkDown: Talk to a tcp:// daemon over TLS and check its certificate against caPath (or the agent user's ~/.docker/ca.pem).
+  - name: caPath
+    type: filePath
+    label: CA certificate
+    helpMarkDown: The CA certificate that signed the daemon's certificate, as a PEM file on the agent or the PEM text itself.
+  - name: clientCert
+    type: filePath
+    label: Client certificate
+    helpMarkDown: The client certificate for a daemon that asks for one, as a PEM file on the agent or the PEM text. Needs clientKey.
+  - name: clientKey
+    type: filePath
+    label: Client key
+    helpMarkDown: The client certificate's private key, as a PEM file on the agent or the PEM text (for example a secret variable, which is masked). Needs clientCert.
+  - name: apiVersion
+    type: string
+    label: API version
+    default: auto
+    helpMarkDown: The Docker API version to use, such as 1.47, or auto to agree it with the daemon.
+  - name: timeout
+    type: int
+    label: Timeout (seconds)
+    default: 60
+    helpMarkDown: How long each docker command may run, 1 to 86400 seconds; 0 means no limit.
+  - name: debug
+    type: boolean
+    label: Debug
+    default: false
+    helpMarkDown: Run the docker CLI with debug output.
+  - name: checkOnly
+    type: boolean
+    label: Check only
+    default: false
+    helpMarkDown: Report what would change and change nothing.
+  - name: diff
+    type: boolean
+    label: Show the difference
+    default: false
+    helpMarkDown: Log the image's ID and names before and after.
+outputs:
+  - name: changed
+  - name: imageId
+  - name: deleted
+  - name: untagged
+  - name: json
+  - name: resultFile
+execution:
+  process:
+    target: bin/task
+    platforms: [linux-x64, windows-x64]

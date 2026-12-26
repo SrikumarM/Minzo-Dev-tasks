@@ -1,0 +1,99 @@
+# SPDX-License-Identifier: Apache-2.0
+id: 049493b7-761a-4f22-9704-4f7ca8c10c31
+name: DockerNode
+version: 1.0.0
+friendlyName: Docker swarm node
+description: Set the labels, availability and role of a node of the Docker swarm the agent's Docker daemon manages.
+category: Deploy
+minimumAgentVersion: 1.0.0
+demands: []
+inputs:
+  - name: hostname
+    type: string
+    label: Node
+    required: true
+    helpMarkDown: The hostname or ID of the swarm node to change. The agent's Docker daemon must be a swarm manager.
+  - name: labels
+    type: multiLine
+    label: Labels
+    helpMarkDown: One key=value per line. Each is set on the node when it is missing or has another value.
+  - name: labelsState
+    type: pickList
+    label: Labels mode
+    default: merge
+    options:
+      merge: Merge (keep other labels)
+      replace: Replace (remove labels not given)
+    helpMarkDown: Merge keeps the node's other labels. Replace removes every label not in labels, so replace with empty labels removes all labels; labelsToRemove is not used then.
+  - name: labelsToRemove
+    type: multiLine
+    label: Labels to remove
+    helpMarkDown: Label keys to remove, one per line or comma-separated (merge mode). A key that labels also gives is kept with that value.
+  - name: availability
+    type: pickList
+    label: Availability
+    options:
+      active: Active
+      pause: Pause (no new tasks)
+      drain: Drain (move tasks away)
+    helpMarkDown: Whether the node takes tasks. Empty leaves it as it is.
+  - name: role
+    type: pickList
+    label: Role
+    options:
+      manager: Manager
+      worker: Worker
+    helpMarkDown: Promote the node to a manager or demote it to a worker. Empty leaves it as it is. A manager that demotes the node it runs on cannot read it after, so the node output is then empty, and later runs need another manager.
+  - name: dockerHost
+    type: string
+    label: Docker host
+    helpMarkDown: The daemon to use, as unix:///var/run/docker.sock, npipe:////./pipe/docker_engine or tcp://host:2376. Empty uses the docker CLI's default on the agent. ssh:// hosts are not supported.
+  - name: tls
+    type: boolean
+    label: Use TLS
+    default: false
+    helpMarkDown: Talk to a tcp:// daemon over TLS without checking its certificate.
+  - name: validateCerts
+    type: boolean
+    label: Check the daemon's certificate
+    default: false
+    helpMarkDown: Talk to a tcp:// daemon over TLS and check its certificate against caPath (or the agent user's ~/.docker/ca.pem).
+  - name: caPath
+    type: filePath
+    label: CA certificate
+    helpMarkDown: The CA certificate that signed the daemon's certificate, as a PEM file on the agent or the PEM text itself.
+  - name: clientCert
+    type: filePath
+    label: Client certificate
+    helpMarkDown: The client certificate for a daemon that asks for one, as a PEM file on the agent or the PEM text. Needs clientKey.
+  - name: clientKey
+    type: filePath
+    label: Client key
+    helpMarkDown: The client certificate's private key, as a PEM file on the agent or the PEM text (for example a secret variable, which is masked). Needs clientCert.
+  - name: apiVersion
+    type: string
+    label: API version
+    default: auto
+    helpMarkDown: The Docker API version to use, such as 1.47, or auto to agree it with the daemon.
+  - name: timeout
+    type: int
+    label: Timeout (seconds)
+    default: 60
+    helpMarkDown: How long each docker command may run, 1 to 86400 seconds; 0 means no limit.
+  - name: debug
+    type: boolean
+    label: Debug
+    default: false
+    helpMarkDown: Run the docker CLI with debug output.
+  - name: checkOnly
+    type: boolean
+    label: Check only
+    default: false
+    helpMarkDown: Report what would change and change nothing.
+outputs:
+  - name: changed
+  - name: node
+execution:
+  process:
+    target: bin/task
+    platforms: [linux-x64, windows-x64]

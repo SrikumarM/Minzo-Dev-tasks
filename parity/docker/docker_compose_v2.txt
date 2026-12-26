@@ -1,0 +1,38 @@
+# SPDX-License-Identifier: Apache-2.0
+task: DockerCompose
+projectSrc
+projectName
+files
+definition
+envFiles
+profiles
+state
+services
+scale
+dependencies
+recreate
+renewAnonVolumes
+removeImages
+removeOrphans
+removeVolumes
+# timeout (seconds a container gets to stop) is stopTimeout: timeout is the command limit every Docker task shares
+stopTimeout
+pull
+build
+wait
+waitTimeout
+assumeYes
+checkFilesExisting
+ignoreBuildEvents
+# The docker CLI options the module shares with the other docker CLI modules
+dockerHost
+tls
+validateCerts
+caPath
+clientCert
+clientKey
+apiVersion
+debug
+dockerCli skip: the docker CLI on the agent's PATH is used
+cliContext skip: a context can name an ssh:// host, which agent-based tasks refuse; dockerHost covers local and tcp:// daemons
+tlsHostname skip: the docker CLI has no flag for a TLS host name other than the one in dockerHost

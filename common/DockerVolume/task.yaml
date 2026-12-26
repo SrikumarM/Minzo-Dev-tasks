@@ -1,0 +1,102 @@
+# SPDX-License-Identifier: Apache-2.0
+id: bd2ebf08-bf31-43bb-88de-93f9f0f97bb6
+name: DockerVolume
+version: 1.0.0
+friendlyName: Docker volume
+description: Create, recreate or remove a Docker volume on the agent's Docker daemon, with its driver, driver options and labels.
+category: Deploy
+minimumAgentVersion: 1.0.0
+demands: []
+inputs:
+  - name: volumeName
+    type: string
+    label: Volume name
+    required: true
+    helpMarkDown: The name of the volume. Letters, digits and _ . -, at least two characters, starting with a letter or digit.
+  - name: state
+    type: pickList
+    label: State
+    default: present
+    options:
+      present: Present
+      absent: Absent
+    helpMarkDown: Present creates the volume when it is missing; absent removes it when it exists. A volume that a container uses cannot be removed.
+  - name: driver
+    type: string
+    label: Driver
+    helpMarkDown: The volume driver, such as local. Empty leaves the driver to Docker for a new volume and does not compare it for an existing one.
+  - name: driverOptions
+    type: multiLine
+    label: Driver options
+    helpMarkDown: One key=value per line, passed to the driver, such as type=nfs or o=addr=10.0.0.1,rw. Only the keys given are compared with an existing volume. An option whose key or value names a password, token, secret, key or auth (such as o=username=u,password=p for CIFS) is masked in the log and shown as (hidden) in the diff and the volume output. It still reaches the docker command line, which other users of the agent's machine can see while it runs, and docker volume inspect; prefer a credentials file option where the driver has one.
+  - name: labels
+    type: multiLine
+    label: Labels
+    helpMarkDown: One key=value per line. Only the keys given are compared with an existing volume.
+  - name: recreate
+    type: pickList
+    label: Recreate
+    default: never
+    options:
+      never: Never
+      options-changed: When the driver, an option or a label differs
+      always: Always
+    helpMarkDown: Whether an existing volume is removed and created again. Never leaves a volume that differs as it is, with a warning. Always recreates it on every run, so that run always reports a change. Recreating deletes the data in the volume, and the new volume has only the driver options and labels given (and its old driver unless driver is given).
+  - name: dockerHost
+    type: string
+    label: Docker host
+    helpMarkDown: The daemon to use, as unix:///var/run/docker.sock, npipe:////./pipe/docker_engine or tcp://host:2376. Empty uses the docker CLI's default on the agent. ssh:// hosts are not supported.
+  - name: tls
+    type: boolean
+    label: Use TLS
+    default: false
+    helpMarkDown: Talk to a tcp:// daemon over TLS without checking its certificate.
+  - name: validateCerts
+    type: boolean
+    label: Check the daemon's certificate
+    default: false
+    helpMarkDown: Talk to a tcp:// daemon over TLS and check its certificate against caPath (or the agent user's ~/.docker/ca.pem).
+  - name: caPath
+    type: filePath
+    label: CA certificate
+    helpMarkDown: The CA certificate that signed the daemon's certificate, as a PEM file on the agent or the PEM text itself. Also used with plain tls, as the docker CLI reads a CA file even when it does not check the daemon.
+  - name: clientCert
+    type: filePath
+    label: Client certificate
+    helpMarkDown: The client certificate for a daemon that asks for one, as a PEM file on the agent or the PEM text. Needs clientKey.
+  - name: clientKey
+    type: filePath
+    label: Client key
+    helpMarkDown: The client certificate's private key, as a PEM file on the agent or the PEM text (for example a secret variable, which is masked). Needs clientCert.
+  - name: apiVersion
+    type: string
+    label: API version
+    default: auto
+    helpMarkDown: The Docker API version to use, such as 1.47, or auto to agree it with the daemon.
+  - name: timeout
+    type: int
+    label: Timeout (seconds)
+    default: 60
+    helpMarkDown: How long each docker command may run, 1 to 86400 seconds; 0 means no limit.
+  - name: debug
+    type: boolean
+    label: Debug
+    default: false
+    helpMarkDown: Run the docker CLI with debug output.
+  - name: checkOnly
+    type: boolean
+    label: Check only
+    default: false
+    helpMarkDown: Report what would change and change nothing.
+  - name: diff
+    type: boolean
+    label: Show the difference
+    default: false
+    helpMarkDown: Log the volume's driver, options and labels before and after the change.
+outputs:
+  - name: changed
+  - name: volume
+execution:
+  process:
+    target: bin/task
+    platforms: [linux-x64, windows-x64]

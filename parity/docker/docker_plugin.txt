@@ -1,0 +1,20 @@
+# SPDX-License-Identifier: Apache-2.0
+task: DockerPlugin
+pluginName
+alias
+pluginOptions
+state
+forceRemove
+enableTimeout
+dockerHost
+tls
+validateCerts
+caPath
+clientCert
+clientKey
+apiVersion
+timeout
+debug
+tlsHostname skip: the docker CLI has no setting for the TLS server name; it checks the name in dockerHost
+useSshClient skip: ssh:// daemons are refused, the agent runs on the Docker machine
+# grantAllPermissions is an extra input: the module always grants every permission, the task only when asked

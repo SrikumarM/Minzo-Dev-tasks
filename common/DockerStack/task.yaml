@@ -1,0 +1,118 @@
+# SPDX-License-Identifier: Apache-2.0
+id: 6f0c2d84-91b3-4e57-a8d2-3c5b7e19f4a6
+name: DockerStack
+version: 1.0.0
+friendlyName: Docker stack
+description: Deploy a Docker swarm stack from compose files, or remove it, on the agent's swarm manager.
+category: Deploy
+minimumAgentVersion: 1.0.0
+demands: []
+inputs:
+  - name: name
+    type: string
+    label: Stack name
+    required: true
+    helpMarkDown: The name of the stack. Up to 63 letters, digits, - and _, starting and ending with a letter or digit. Every service of the stack is named <stack>_<service>.
+  - name: state
+    type: pickList
+    label: State
+    default: present
+    options:
+      present: Present
+      absent: Absent
+    helpMarkDown: Present deploys the stack (creating or updating its services); absent removes its services, networks, secrets and configs.
+  - name: composeFiles
+    type: multiLine
+    label: Compose files
+    helpMarkDown: One compose file path on the agent per line, merged in that order. Relative paths are taken from the step's working folder, and paths inside the files from the folder of the first file. Needed with state present unless definition is given.
+  - name: definition
+    type: multiLine
+    label: Compose definition
+    helpMarkDown: A compose file as YAML text, merged after composeFiles. It is written to a private temp file, so give the files it names (env_file, secrets, configs) as absolute paths.
+  - name: prune
+    type: boolean
+    label: Prune services
+    default: false
+    helpMarkDown: Remove the stack's services that the compose files no longer name.
+  - name: withRegistryAuth
+    type: boolean
+    label: Send registry login
+    default: false
+    helpMarkDown: Send the registry login of the agent's user (from docker login) to the swarm nodes, so they can pull private images.
+  - name: resolveImage
+    type: pickList
+    label: Resolve images
+    options:
+      always: Always
+      changed: Changed
+      never: Never
+    helpMarkDown: Whether the registry is asked for each image's digest and platforms; changed asks only for services whose image changed. Empty uses the docker CLI's default (always). A tag that moved to a new image updates the service.
+  - name: detach
+    type: boolean
+    label: Do not wait
+    default: true
+    helpMarkDown: True returns once the services are updated; false waits until they have converged (needs docker CLI 26.0 or later). When waiting, set timeout high enough for the rollout.
+  - name: absentRetries
+    type: int
+    label: Removal retries
+    default: 0
+    helpMarkDown: With state absent, how many more times to remove the stack while any of its services, networks, secrets or configs are left (0 to 1000). The step fails if something is still left after the last one. 0 removes it once without checking.
+  - name: absentRetriesInterval
+    type: int
+    label: Seconds between removal retries
+    default: 1
+    helpMarkDown: The seconds to wait before each removal retry, 0 to 3600.
+  - name: dockerHost
+    type: string
+    label: Docker host
+    helpMarkDown: The daemon to use, as unix:///var/run/docker.sock, npipe:////./pipe/docker_engine or tcp://host:2376. It must be a swarm manager. Empty uses the docker CLI's default on the agent. ssh:// hosts are not supported.
+  - name: tls
+    type: boolean
+    label: Use TLS
+    default: false
+    helpMarkDown: Talk to a tcp:// daemon over TLS without checking its certificate.
+  - name: validateCerts
+    type: boolean
+    label: Check the daemon's certificate
+    default: false
+    helpMarkDown: Talk to a tcp:// daemon over TLS and check its certificate against caPath (or the agent user's ~/.docker/ca.pem).
+  - name: caPath
+    type: filePath
+    label: CA certificate
+    helpMarkDown: The CA certificate that signed the daemon's certificate, as a PEM file on the agent or the PEM text itself.
+  - name: clientCert
+    type: filePath
+    label: Client certificate
+    helpMarkDown: The client certificate for a daemon that asks for one, as a PEM file on the agent or the PEM text. Needs clientKey.
+  - name: clientKey
+    type: filePath
+    label: Client key
+    helpMarkDown: The client certificate's private key, as a PEM file on the agent or the PEM text (for example a secret variable, which is masked). Needs clientCert.
+  - name: apiVersion
+    type: string
+    label: API version
+    default: auto
+    helpMarkDown: The Docker API version to use, such as 1.47, or auto to agree it with the daemon.
+  - name: timeout
+    type: int
+    label: Timeout (seconds)
+    default: 300
+    helpMarkDown: How long each docker command may run, 1 to 86400 seconds; 0 means no limit. A deploy with detach false runs until the services converge.
+  - name: debug
+    type: boolean
+    label: Debug
+    default: false
+    helpMarkDown: Run the docker CLI with debug output.
+  - name: checkOnly
+    type: boolean
+    label: Check only
+    default: false
+    helpMarkDown: Report what would change and change nothing. A deploy cannot be tried out, so the check compares only each service's name, image and replica count (from docker stack config) with the running stack.
+outputs:
+  - name: changed
+  - name: actions
+  - name: stackSpecDiff
+execution:
+  process:
+    target: bin/task
+    platforms: [linux-x64, windows-x64]

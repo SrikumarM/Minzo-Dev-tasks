@@ -1,0 +1,38 @@
+# SPDX-License-Identifier: Apache-2.0
+id: 2a401be7-a635-446d-83b4-a38d5390cc52
+name: DockerContextInfo
+version: 1.0.0
+friendlyName: Docker context info
+description: List the docker CLI contexts of the agent's user, with each one's daemon address and TLS settings, changing nothing.
+category: Utility
+minimumAgentVersion: 1.0.0
+demands: []
+inputs:
+  - name: name
+    type: string
+    label: Context name
+    helpMarkDown: Read only this context; the step fails when it does not exist. Empty reads every context. Cannot be used with onlyCurrent.
+  - name: onlyCurrent
+    type: boolean
+    label: Only the current context
+    default: false
+    helpMarkDown: Read only the context the docker CLI uses now (or cliContext when given).
+  - name: cliContext
+    type: string
+    label: Context taken as current
+    helpMarkDown: Take this context as the current one instead of the one the docker CLI would use, as docker --context does. It must exist. Empty uses the CLI's own choice (DOCKER_CONTEXT, DOCKER_HOST or the CLI configuration).
+  - name: checkOnly
+    type: boolean
+    label: Check only
+    default: false
+    helpMarkDown: This task only reads, so true and false do the same; changed is always false.
+outputs:
+  - name: changed
+  - name: currentContextName
+  - name: count
+  - name: resultFile
+  - name: json
+execution:
+  process:
+    target: bin/task
+    platforms: [linux-x64, windows-x64]

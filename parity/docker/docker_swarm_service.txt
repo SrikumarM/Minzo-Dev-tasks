@@ -1,0 +1,57 @@
+# SPDX-License-Identifier: Apache-2.0
+task: DockerSwarmService
+name
+state
+image
+resolveImage
+command
+commandAsArgs
+args
+env
+envFiles
+mounts
+networks
+publish
+mode
+replicas
+placement
+limits
+reservations
+restartConfig
+updateConfig
+rollbackConfig
+healthcheck
+labels
+containerLabels
+secrets
+configs
+user
+workingDir
+hostname
+hosts
+dns
+dnsSearch
+dnsOptions
+groups
+capAdd
+capDrop
+sysctls
+init
+readOnly
+tty
+stopGracePeriod
+stopSignal
+endpointMode
+logging
+forceUpdate
+apiVersion
+caPath
+clientCert
+clientKey
+debug
+dockerHost
+timeout
+tls
+validateCerts
+tlsHostname skip: the docker CLI has no flag to check the daemon's certificate against another host name
+useSshClient skip: ssh:// daemons are refused; the agent runs on the Docker machine

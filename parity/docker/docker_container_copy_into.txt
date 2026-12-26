@@ -1,0 +1,25 @@
+# SPDX-License-Identifier: Apache-2.0
+task: DockerContainerCopyInto
+container
+path
+content
+contentIsB64
+containerPath
+mode
+modeParse skip: mode is always read as an octal string such as 0644, as no YAML number parsing reaches the task
+ownerId
+groupId
+force
+follow
+localFollow
+dockerHost
+tls
+validateCerts
+caPath
+clientCert
+clientKey
+apiVersion
+timeout
+debug
+tlsHostname skip: the docker CLI has no setting for the TLS server name; it checks the name in dockerHost
+useSshClient skip: ssh:// daemons are refused, the agent runs on the Docker machine

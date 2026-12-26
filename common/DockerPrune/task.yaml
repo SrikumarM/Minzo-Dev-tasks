@@ -1,0 +1,121 @@
+# SPDX-License-Identifier: Apache-2.0
+id: a2eb9239-6d5e-44a3-8344-edeafb7ce524
+name: DockerPrune
+version: 1.0.0
+friendlyName: Docker prune
+description: Remove unused Docker containers, images, networks, volumes or build cache on the agent's Docker daemon, each only when selected, with filters.
+category: Utility
+minimumAgentVersion: 1.0.0
+demands: []
+inputs:
+  - name: containers
+    type: boolean
+    label: Remove stopped containers
+    default: false
+    helpMarkDown: Remove every container that is not running (created, exited or dead), with its writable layer.
+  - name: containersFilters
+    type: multiLine
+    label: Container filters
+    helpMarkDown: One filter per line as key=value. Keys until (a duration such as 24h, or a time), label (key or key=value) and label! (remove only containers without it). Only label and label! may be given on several lines. With several label! lines, do not count on one of them alone to keep an object; give everything to keep one common label and use a single label! line.
+  - name: images
+    type: boolean
+    label: Remove unused images
+    default: false
+    helpMarkDown: Remove images that no container uses. Only untagged (dangling) images unless imagesFilters holds dangling=false.
+  - name: imagesFilters
+    type: multiLine
+    label: Image filters
+    helpMarkDown: One filter per line as key=value. Keys dangling (true or false; false also removes tagged images no container uses), until, label and label!. Only label and label! may repeat. With several label! lines, do not count on one of them alone to keep an image; give everything to keep one common label and use a single label! line.
+  - name: networks
+    type: boolean
+    label: Remove unused networks
+    default: false
+    helpMarkDown: Remove user-defined networks that no container is connected to.
+  - name: networksFilters
+    type: multiLine
+    label: Network filters
+    helpMarkDown: One filter per line as key=value. Keys until, label and label!. Only label and label! may repeat. With several label! lines, do not count on one of them alone to keep a network; give everything to keep one common label and use a single label! line.
+  - name: volumes
+    type: boolean
+    label: Remove unused volumes
+    default: false
+    helpMarkDown: Remove volumes that no container uses, and the data in them. Only anonymous volumes unless volumesFilters holds all=true. Without all=true the task refuses to run against a docker CLI or daemon older than API 1.42, which would remove named volumes too.
+  - name: volumesFilters
+    type: multiLine
+    label: Volume filters
+    helpMarkDown: One filter per line as key=value. Keys all (true also removes named volumes), label and label!. Only label and label! may repeat. With several label! lines, do not count on one of them alone to keep a volume; give everything to keep one common label and use a single label! line.
+  - name: builderCache
+    type: boolean
+    label: Remove build cache
+    default: false
+    helpMarkDown: Remove unused build cache.
+  - name: builderCacheAll
+    type: boolean
+    label: Remove all build cache
+    default: false
+    helpMarkDown: Remove all build cache, not only the unused part.
+  - name: builderCacheFilters
+    type: multiLine
+    label: Build cache filters
+    helpMarkDown: One filter per line as key=value. Keys until (a duration such as 24h), id, parent, type, description, inuse, shared and private.
+  - name: builderCacheKeepStorage
+    type: string
+    label: Build cache to keep
+    helpMarkDown: How much build cache to keep, such as 10GB or 512MB. Empty keeps none.
+  - name: dockerHost
+    type: string
+    label: Docker host
+    helpMarkDown: The daemon to use, as unix:///var/run/docker.sock, npipe:////./pipe/docker_engine or tcp://host:2376. Empty uses the docker CLI's default on the agent. ssh:// hosts are not supported.
+  - name: tls
+    type: boolean
+    label: Use TLS
+    default: false
+    helpMarkDown: Talk to a tcp:// daemon over TLS without checking its certificate.
+  - name: validateCerts
+    type: boolean
+    label: Check the daemon's certificate
+    default: false
+    helpMarkDown: Talk to a tcp:// daemon over TLS and check its certificate against caPath (or the agent user's ~/.docker/ca.pem).
+  - name: caPath
+    type: filePath
+    label: CA certificate
+    helpMarkDown: The CA certificate that signed the daemon's certificate, as a PEM file on the agent or the PEM text itself.
+  - name: clientCert
+    type: filePath
+    label: Client certificate
+    helpMarkDown: The client certificate for a daemon that asks for one, as a PEM file on the agent or the PEM text. Needs clientKey.
+  - name: clientKey
+    type: filePath
+    label: Client key
+    helpMarkDown: The client certificate's private key, as a PEM file on the agent or the PEM text (for example a secret variable, which is masked). Needs clientCert.
+  - name: apiVersion
+    type: string
+    label: API version
+    default: auto
+    helpMarkDown: The Docker API version to use, such as 1.47, or auto to agree it with the daemon.
+  - name: timeout
+    type: int
+    label: Timeout (seconds)
+    helpMarkDown: How long each docker command may run, 1 to 86400 seconds. Empty or 0 means no limit.
+  - name: debug
+    type: boolean
+    label: Debug
+    default: false
+    helpMarkDown: Run the docker CLI with debug output.
+  - name: checkOnly
+    type: boolean
+    label: Check only
+    default: false
+    helpMarkDown: List what would be removed and remove nothing. The list is an estimate - removing containers first can free more images and volumes - and for the build cache only the reclaimable size is shown.
+outputs:
+  - name: changed
+  - name: containersSpaceReclaimed
+  - name: imagesSpaceReclaimed
+  - name: volumesSpaceReclaimed
+  - name: builderCacheSpaceReclaimed
+  - name: resultFile
+  - name: json
+execution:
+  process:
+    target: bin/task
+    platforms: [linux-x64, windows-x64]

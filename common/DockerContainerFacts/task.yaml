@@ -1,0 +1,24 @@
+# SPDX-License-Identifier: Apache-2.0
+id: c64932d8-0bbc-4b96-8107-5ec46b02ab92
+name: DockerContainerFacts
+version: 1.0.0
+friendlyName: Docker container facts
+description: Tell whether the agent runs inside a container, with the container's ID and engine, from the signs the engine leaves on the machine, changing nothing.
+category: Utility
+minimumAgentVersion: 1.0.0
+demands: []
+inputs:
+  - name: checkOnly
+    type: boolean
+    label: Check only
+    default: false
+    helpMarkDown: This task only reads, so true and false do the same; changed is always false.
+outputs:
+  - name: changed
+  - name: inContainer
+  - name: containerId
+  - name: containerType
+execution:
+  process:
+    target: bin/task
+    platforms: [linux-x64, windows-x64]

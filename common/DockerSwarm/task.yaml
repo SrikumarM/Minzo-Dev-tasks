@@ -1,0 +1,175 @@
+# SPDX-License-Identifier: Apache-2.0
+id: b8346c90-2572-4f4a-88d8-c1c52ec1a4a5
+name: DockerSwarm
+version: 1.0.0
+friendlyName: Docker swarm
+description: Create, join, update or leave a Docker swarm on the agent's Docker daemon, or remove a stopped node from it.
+category: Deploy
+minimumAgentVersion: 1.0.0
+demands: []
+inputs:
+  - name: state
+    type: pickList
+    label: State
+    default: present
+    options:
+      present: Present (create or update a swarm on this manager)
+      join: Join an existing swarm
+      absent: Absent (leave the swarm)
+      remove: Remove a node from the swarm
+      inspect: Inspect (change nothing)
+    helpMarkDown: Present creates a swarm when the node is in none and updates its settings on a manager. Join joins the swarm at remoteAddrs with joinToken when the node is in none. Absent leaves the swarm. Remove takes nodeId out of the swarm (run on a manager). Inspect only sets the outputs.
+  - name: force
+    type: boolean
+    label: Force
+    default: false
+    helpMarkDown: With present on a node already in a swarm, start a new single-manager cluster from this node's state (a change on every run). With absent, leave even as a manager. With remove, remove a node that is not down.
+  - name: advertiseAddr
+    type: string
+    label: Advertise address
+    helpMarkDown: The address other nodes reach this node at, as an IP, an interface name or address:port. Used when the swarm is created or joined only.
+  - name: listenAddr
+    type: string
+    label: Listen address
+    helpMarkDown: The address the node listens on for swarm traffic, as address:port. Empty means 0.0.0.0:2377. Used when the swarm is created or joined only.
+  - name: dataPathAddr
+    type: string
+    label: Data path address
+    helpMarkDown: The address or interface for container network traffic, apart from swarm control traffic. Used when the swarm is created or joined only.
+  - name: dataPathPort
+    type: int
+    label: Data path port
+    helpMarkDown: The UDP port for container network traffic, 1024 to 49151. Empty means Docker's 4789. Used when the swarm is created only.
+  - name: defaultAddrPool
+    type: multiLine
+    label: Default address pools
+    helpMarkDown: The networks overlay networks take their subnets from, one per line or comma-separated, such as 10.20.0.0/16. Used when the swarm is created only.
+  - name: subnetSize
+    type: int
+    label: Subnet size
+    helpMarkDown: The prefix length of each subnet taken from the default address pools, such as 24. Used when the swarm is created only.
+  - name: joinToken
+    type: string
+    label: Join token
+    helpMarkDown: The worker or manager token of the swarm to join (state join), best as a secret variable. It is masked in the log; the docker CLI takes it on its command line while the join runs.
+  - name: remoteAddrs
+    type: multiLine
+    label: Remote managers
+    helpMarkDown: Managers of the swarm to join, as address:port, one per line or comma-separated. Tried in order until one accepts. Needed for state join.
+  - name: nodeId
+    type: string
+    label: Node to remove
+    helpMarkDown: The ID or hostname of the node to remove (state remove). A node not in the swarm is no change.
+  - name: autolockManagers
+    type: boolean
+    label: Lock managers
+    helpMarkDown: Whether managers need the unlock key after a restart. Empty leaves the setting as it is.
+  - name: taskHistoryRetentionLimit
+    type: int
+    label: Task history limit
+    helpMarkDown: How many finished tasks the swarm keeps per service slot. Empty leaves it as it is.
+  - name: keepOldSnapshots
+    type: int
+    label: Old snapshots to keep
+    helpMarkDown: How many older Raft snapshots the managers keep besides the newest. Empty leaves it as it is.
+  - name: snapshotInterval
+    type: int
+    label: Snapshot interval
+    helpMarkDown: How many Raft log entries pass between snapshots, at least 1. Empty leaves it as it is.
+  - name: dispatcherHeartbeatPeriod
+    type: int
+    label: Heartbeat period (nanoseconds)
+    helpMarkDown: How often nodes report to the managers, in nanoseconds (5000000000 is 5 seconds), at least 1. Empty leaves it as it is.
+  - name: nodeCertExpiry
+    type: int
+    label: Node certificate validity (nanoseconds)
+    helpMarkDown: How long the node certificates the swarm issues are valid, in nanoseconds (7776000000000000 is 90 days), at least one hour (3600000000000). Empty leaves it as it is.
+  - name: signingCaCert
+    type: multiLine
+    label: Signing CA certificate
+    helpMarkDown: A PEM CA certificate for the swarm to sign node certificates with. When it is not the swarm's root CA yet, the CA is rotated to it. Needs signingCaKey.
+  - name: signingCaKey
+    type: multiLine
+    label: Signing CA key
+    helpMarkDown: The PEM private key of signingCaCert, best as a secret variable. It is masked and reaches the docker CLI only as a private temp file.
+  - name: caForceRotate
+    type: int
+    label: CA rotation counter
+    helpMarkDown: When this is above the swarm's CA rotation counter, the swarm CA is rotated (with new keys) until the counter matches, at most 20 times a run. Raise it by one to rotate once. Empty leaves the CA as it is.
+  - name: rotateWorkerToken
+    type: boolean
+    label: Rotate the worker token
+    default: false
+    helpMarkDown: Make a new worker join token (state present). A change on every run.
+  - name: rotateManagerToken
+    type: boolean
+    label: Rotate the manager token
+    default: false
+    helpMarkDown: Make a new manager join token (state present). A change on every run.
+  - name: returnTokens
+    type: boolean
+    label: Output the tokens
+    default: false
+    helpMarkDown: Set the worker and manager join tokens, and the unlock key when managers are locked, as secret outputs. Only on a manager.
+  - name: dockerHost
+    type: string
+    label: Docker host
+    helpMarkDown: The daemon to use, as unix:///var/run/docker.sock, npipe:////./pipe/docker_engine or tcp://host:2376. Empty uses the docker CLI's default on the agent. ssh:// hosts are not supported.
+  - name: tls
+    type: boolean
+    label: Use TLS
+    default: false
+    helpMarkDown: Talk to a tcp:// daemon over TLS without checking its certificate.
+  - name: validateCerts
+    type: boolean
+    label: Check the daemon's certificate
+    default: false
+    helpMarkDown: Talk to a tcp:// daemon over TLS and check its certificate against caPath (or the agent user's ~/.docker/ca.pem).
+  - name: caPath
+    type: filePath
+    label: CA certificate
+    helpMarkDown: The CA certificate that signed the daemon's certificate, as a PEM file on the agent or the PEM text itself.
+  - name: clientCert
+    type: filePath
+    label: Client certificate
+    helpMarkDown: The client certificate for a daemon that asks for one, as a PEM file on the agent or the PEM text. Needs clientKey.
+  - name: clientKey
+    type: filePath
+    label: Client key
+    helpMarkDown: The client certificate's private key, as a PEM file on the agent or the PEM text (for example a secret variable, which is masked). Needs clientCert.
+  - name: apiVersion
+    type: string
+    label: API version
+    default: auto
+    helpMarkDown: The Docker API version to use, such as 1.47, or auto to agree it with the daemon.
+  - name: timeout
+    type: int
+    label: Timeout (seconds)
+    default: 60
+    helpMarkDown: How long each docker command may run, 1 to 86400 seconds; 0 means no limit.
+  - name: debug
+    type: boolean
+    label: Debug
+    default: false
+    helpMarkDown: Run the docker CLI with debug output.
+  - name: checkOnly
+    type: boolean
+    label: Check only
+    default: false
+    helpMarkDown: Report what would change and change nothing.
+  - name: diff
+    type: boolean
+    label: Show the difference
+    default: false
+    helpMarkDown: Log the swarm settings the task manages before and after the change.
+outputs:
+  - name: changed
+  - name: swarmFacts
+  - name: nodeId
+  - name: workerJoinToken
+  - name: managerJoinToken
+  - name: unlockKey
+execution:
+  process:
+    target: bin/task
+    platforms: [linux-x64, windows-x64]

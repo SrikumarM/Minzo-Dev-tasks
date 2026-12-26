@@ -1,0 +1,96 @@
+# SPDX-License-Identifier: Apache-2.0
+id: 3b4d5937-d146-40c9-8aca-fc3cfdb331b1
+name: DockerImagePull
+version: 1.0.0
+friendlyName: Docker image pull
+description: Pull a container image from a registry onto the agent's Docker daemon, always or only when it is missing, signing in through a registry connection when one is given.
+category: Deploy
+minimumAgentVersion: 1.0.0
+demands: []
+inputs:
+  - name: name
+    type: string
+    label: Image name
+    required: true
+    helpMarkDown: The image to pull, such as alpine, registry.example.com/team/app:1.0 or app@sha256:<digest>. A tag or digest in the name wins over the tag input.
+  - name: tag
+    type: string
+    label: Tag
+    default: latest
+    helpMarkDown: The tag to pull when the name has no tag or digest.
+  - name: platform
+    type: string
+    label: Platform
+    helpMarkDown: The platform to pull for a multi-platform image, such as linux/amd64 or linux/arm64. Empty lets the daemon choose its own.
+  - name: pull
+    type: pickList
+    label: Pull
+    default: always
+    options:
+      always: Always
+      not_present: Only when it is not present
+    helpMarkDown: Always asks the registry on every run and reports a change only when the local image ID changes. Only when it is not present pulls when the daemon has no image of that name (or none for the platform given). With checkOnly, always reports a change, as the registry is not asked.
+  - name: registry
+    type: connection:registry
+    label: Registry connection
+    helpMarkDown: A registry connection to sign in with before the pull. The image name must be on that registry (Docker Hub for a name without a host). The sign-in goes to a private docker config folder that is removed after the step, never to the agent user's own. With it and no dockerHost, the agent user's current docker context is read once and its host is used; a tcp:// context host is refused, as its TLS files cannot be used. Set dockerHost and the TLS inputs instead.
+  - name: dockerHost
+    type: string
+    label: Docker host
+    helpMarkDown: The daemon to use, as unix:///var/run/docker.sock, npipe:////./pipe/docker_engine or tcp://host:2376. Empty uses the docker CLI's default on the agent. ssh:// hosts are not supported.
+  - name: tls
+    type: boolean
+    label: Use TLS
+    default: false
+    helpMarkDown: Talk to a tcp:// daemon over TLS without checking its certificate.
+  - name: validateCerts
+    type: boolean
+    label: Check the daemon's certificate
+    default: false
+    helpMarkDown: Talk to a tcp:// daemon over TLS and check its certificate against caPath (or the agent user's ~/.docker/ca.pem).
+  - name: caPath
+    type: filePath
+    label: CA certificate
+    helpMarkDown: The CA certificate that signed the daemon's certificate, as a PEM file on the agent or the PEM text itself.
+  - name: clientCert
+    type: filePath
+    label: Client certificate
+    helpMarkDown: The client certificate for a daemon that asks for one, as a PEM file on the agent or the PEM text. Needs clientKey.
+  - name: clientKey
+    type: filePath
+    label: Client key
+    helpMarkDown: The client certificate's private key, as a PEM file on the agent or the PEM text (for example a secret variable, which is masked). Needs clientCert.
+  - name: apiVersion
+    type: string
+    label: API version
+    default: auto
+    helpMarkDown: The Docker API version to use, such as 1.47, or auto to agree it with the daemon.
+  - name: timeout
+    type: int
+    label: Timeout (seconds)
+    default: 0
+    helpMarkDown: How long each docker command may run, 1 to 86400 seconds; 0 (the default) means no limit, as moving a big image can take long.
+  - name: debug
+    type: boolean
+    label: Debug
+    default: false
+    helpMarkDown: Run the docker CLI with debug output.
+  - name: checkOnly
+    type: boolean
+    label: Check only
+    default: false
+    helpMarkDown: Report what would change and change nothing.
+  - name: diff
+    type: boolean
+    label: Show the difference
+    default: false
+    helpMarkDown: Log the image ID and platform before and after the pull.
+outputs:
+  - name: changed
+  - name: imageId
+  - name: json
+  - name: resultFile
+execution:
+  process:
+    target: bin/task
+    platforms: [linux-x64, windows-x64]

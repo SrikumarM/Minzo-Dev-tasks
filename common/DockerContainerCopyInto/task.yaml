@@ -1,0 +1,121 @@
+# SPDX-License-Identifier: Apache-2.0
+id: 95152511-764e-40c0-8e81-79c72c780352
+name: DockerContainerCopyInto
+version: 1.0.0
+friendlyName: Docker container copy into
+description: Copy a file or a text into a Docker container, running or stopped, with its mode and owner, only when the file there differs.
+category: Deploy
+minimumAgentVersion: 1.0.0
+demands: []
+inputs:
+  - name: container
+    type: string
+    label: Container
+    required: true
+    helpMarkDown: The container's name or ID. Letters, digits and _ . -, starting with a letter or digit. It may be stopped.
+  - name: path
+    type: filePath
+    label: File on the agent
+    helpMarkDown: The file on the agent's machine to copy. Give this or content.
+  - name: content
+    type: multiLine
+    label: Content
+    helpMarkDown: The text to write, exactly as given (a secret variable is fine; it is masked and never logged). Give this or path.
+  - name: contentIsB64
+    type: boolean
+    label: Content is base64
+    default: false
+    helpMarkDown: Decode content from base64 first, to copy binary data.
+  - name: containerPath
+    type: string
+    label: Path in the container
+    required: true
+    helpMarkDown: The absolute path of the file inside the container, such as /etc/app/app.conf. Its folder must exist.
+  - name: mode
+    type: string
+    label: Mode
+    helpMarkDown: The file's permissions as an octal number, such as 0644. Empty uses the agent file's mode for path (0644 on a Windows agent) and 0644 for content.
+  - name: ownerId
+    type: int
+    label: Owner user ID
+    helpMarkDown: The numeric user ID to own the file. Give it with groupId. Empty uses the container's user (root when the container sets none; a named user needs the container running).
+  - name: groupId
+    type: int
+    label: Owner group ID
+    helpMarkDown: The numeric group ID to own the file. Give it with ownerId.
+  - name: force
+    type: pickList
+    label: When to write
+    default: compare
+    options:
+      compare: When the file differs
+      always: Always
+      whenMissing: Only when nothing is there
+    helpMarkDown: Compare writes when the size, content (SHA-256), mode or owner differ. Always writes on every run, so every run reports a change. Only when nothing is there leaves an existing file as it is.
+  - name: follow
+    type: boolean
+    label: Follow links in the container
+    default: false
+    helpMarkDown: When containerPath is a symbolic link, write the file it points to. Otherwise the link itself is replaced by the file.
+  - name: localFollow
+    type: boolean
+    label: Follow a link on the agent
+    default: true
+    helpMarkDown: When path is a symbolic link, copy the file it points to. Set false to copy the link itself.
+  - name: dockerHost
+    type: string
+    label: Docker host
+    helpMarkDown: The daemon to use, as unix:///var/run/docker.sock, npipe:////./pipe/docker_engine or tcp://host:2376. Empty uses the docker CLI's default on the agent. ssh:// hosts are not supported.
+  - name: tls
+    type: boolean
+    label: Use TLS
+    default: false
+    helpMarkDown: Talk to a tcp:// daemon over TLS without checking its certificate.
+  - name: validateCerts
+    type: boolean
+    label: Check the daemon's certificate
+    default: false
+    helpMarkDown: Talk to a tcp:// daemon over TLS and check its certificate against caPath (or the agent user's ~/.docker/ca.pem).
+  - name: caPath
+    type: filePath
+    label: CA certificate
+    helpMarkDown: The CA certificate that signed the daemon's certificate, as a PEM file on the agent or the PEM text itself.
+  - name: clientCert
+    type: filePath
+    label: Client certificate
+    helpMarkDown: The client certificate for a daemon that asks for one, as a PEM file on the agent or the PEM text. Needs clientKey.
+  - name: clientKey
+    type: filePath
+    label: Client key
+    helpMarkDown: The client certificate's private key, as a PEM file on the agent or the PEM text (for example a secret variable, which is masked). Needs clientCert.
+  - name: apiVersion
+    type: string
+    label: API version
+    default: auto
+    helpMarkDown: The Docker API version to use, such as 1.47, or auto to agree it with the daemon.
+  - name: timeout
+    type: int
+    label: Timeout (seconds)
+    helpMarkDown: How long each docker command may run, 1 to 86400 seconds. Empty or 0 means no limit.
+  - name: debug
+    type: boolean
+    label: Debug
+    default: false
+    helpMarkDown: Run the docker CLI with debug output.
+  - name: checkOnly
+    type: boolean
+    label: Check only
+    default: false
+    helpMarkDown: Report whether the file would be written and change nothing.
+  - name: diff
+    type: boolean
+    label: Show the difference
+    default: false
+    helpMarkDown: Log the file's size, mode, owner and whether its content is the one wanted, before and after. Neither the content nor its hash is logged.
+outputs:
+  - name: changed
+  - name: containerPath
+execution:
+  process:
+    target: bin/task
+    platforms: [linux-x64, windows-x64]

@@ -1,0 +1,100 @@
+# SPDX-License-Identifier: Apache-2.0
+id: 4f406be6-44d1-454a-89f3-e2410ab2329a
+name: DockerSwarmInfo
+version: 1.0.0
+friendlyName: Docker swarm info
+description: Read whether the agent's Docker daemon is in a swarm and a manager, and optionally the swarm's nodes, services and tasks, and change nothing.
+category: Utility
+minimumAgentVersion: 1.0.0
+demands: []
+inputs:
+  - name: nodes
+    type: boolean
+    label: List the nodes
+    default: false
+    helpMarkDown: Add the swarm's nodes to the result. Lists come only from a manager.
+  - name: nodesFilters
+    type: multiLine
+    label: Node filters
+    helpMarkDown: One filter=value per line, such as role=manager or label=zone=a; a filter may repeat. As docker node ls --filter takes them.
+  - name: services
+    type: boolean
+    label: List the services
+    default: false
+    helpMarkDown: Add the swarm's services to the result.
+  - name: servicesFilters
+    type: multiLine
+    label: Service filters
+    helpMarkDown: One filter=value per line, such as name=web or mode=global. As docker service ls --filter takes them.
+  - name: tasks
+    type: boolean
+    label: List the tasks
+    default: false
+    helpMarkDown: Add the tasks of the swarm's services to the result.
+  - name: tasksFilters
+    type: multiLine
+    label: Task filters
+    helpMarkDown: One filter=value per line, such as desired-state=running or node=worker-1, as docker service ps --filter takes them. service=<name> picks the services whose tasks are read (all services when none is given).
+  - name: unlockKey
+    type: boolean
+    label: Output the unlock key
+    default: false
+    helpMarkDown: Set the swarm's unlock key as the secret output swarmUnlockKey (empty when managers are not locked). It is never put in the result file.
+  - name: verboseOutput
+    type: boolean
+    label: Full details
+    default: false
+    helpMarkDown: Give each node, service and task as its full docker inspect object instead of its one-line summary. Env values, and log and volume driver options that look like credentials, are shown as (hidden).
+  - name: dockerHost
+    type: string
+    label: Docker host
+    helpMarkDown: The daemon to use, as unix:///var/run/docker.sock, npipe:////./pipe/docker_engine or tcp://host:2376. Empty uses the docker CLI's default on the agent. ssh:// hosts are not supported.
+  - name: tls
+    type: boolean
+    label: Use TLS
+    default: false
+    helpMarkDown: Talk to a tcp:// daemon over TLS without checking its certificate.
+  - name: validateCerts
+    type: boolean
+    label: Check the daemon's certificate
+    default: false
+    helpMarkDown: Talk to a tcp:// daemon over TLS and check its certificate against caPath (or the agent user's ~/.docker/ca.pem).
+  - name: caPath
+    type: filePath
+    label: CA certificate
+    helpMarkDown: The CA certificate that signed the daemon's certificate, as a PEM file on the agent or the PEM text itself.
+  - name: clientCert
+    type: filePath
+    label: Client certificate
+    helpMarkDown: The client certificate for a daemon that asks for one, as a PEM file on the agent or the PEM text. Needs clientKey.
+  - name: clientKey
+    type: filePath
+    label: Client key
+    helpMarkDown: The client certificate's private key, as a PEM file on the agent or the PEM text (for example a secret variable, which is masked). Needs clientCert.
+  - name: apiVersion
+    type: string
+    label: API version
+    default: auto
+    helpMarkDown: The Docker API version to use, such as 1.47, or auto to agree it with the daemon.
+  - name: timeout
+    type: int
+    label: Timeout (seconds)
+    default: 60
+    helpMarkDown: How long each docker command may run, 1 to 86400 seconds; 0 means no limit.
+  - name: debug
+    type: boolean
+    label: Debug
+    default: false
+    helpMarkDown: Run the docker CLI with debug output.
+outputs:
+  - name: changed
+  - name: canTalkToDocker
+  - name: dockerSwarmActive
+  - name: dockerSwarmManager
+  - name: swarmUnlockKey
+  - name: json
+  - name: resultFile
+execution:
+  process:
+    target: bin/task
+    platforms: [linux-x64, windows-x64]

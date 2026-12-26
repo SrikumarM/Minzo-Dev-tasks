@@ -1,0 +1,192 @@
+# SPDX-License-Identifier: Apache-2.0
+id: c097aea8-9458-4a4b-8737-5ed1862833a0
+name: DockerCompose
+version: 1.0.0
+friendlyName: Docker Compose project
+description: Bring a Docker Compose project up, stop it, restart it or take it down on the agent's Docker daemon, reporting a change only when its containers, networks or volumes change.
+category: Deploy
+minimumAgentVersion: 1.0.0
+demands: []
+inputs:
+  - name: projectSrc
+    type: filePath
+    label: Project folder
+    helpMarkDown: The folder of the compose project on the agent. Relative compose files and env files are taken from it. Required unless definition is given.
+  - name: files
+    type: multiLine
+    label: Compose files
+    helpMarkDown: One compose file per line, relative to the project folder or absolute, merged in order. Empty uses compose.yaml (or compose.yml, docker-compose.yaml, docker-compose.yml) in the project folder.
+  - name: definition
+    type: multiLine
+    label: Compose definition
+    helpMarkDown: The compose file itself, as YAML, instead of projectSrc and files. It is written to a private temp file that is removed after the step, and needs projectName. Relative paths in it, such as a build context, are taken from that temp folder, so use absolute ones.
+  - name: projectName
+    type: string
+    label: Project name
+    helpMarkDown: The compose project name, lower-case letters, digits, - and _. Empty takes the name from the compose file or the project folder. Required with definition.
+  - name: state
+    type: pickList
+    label: State
+    default: present
+    options:
+      present: Present (up and running)
+      stopped: Stopped (created, not running)
+      restarted: Restarted
+      absent: Absent (taken down)
+    helpMarkDown: Present runs docker compose up in the background. Stopped creates any missing containers without starting them and stops the running ones. Restarted restarts the existing containers, so it reports a change whenever there are any. Absent runs docker compose down.
+  - name: services
+    type: multiLine
+    label: Services
+    helpMarkDown: Only these services, one per line or comma separated. Empty means every service of the project (and of the profiles given).
+  - name: profiles
+    type: multiLine
+    label: Profiles
+    helpMarkDown: Compose profiles to turn on, one per line or comma separated.
+  - name: envFiles
+    type: multiLine
+    label: Env files
+    helpMarkDown: Files of variables for the compose file, one per line, relative to the project folder or absolute. Empty uses the .env file of the project folder, when there is one.
+  - name: scale
+    type: multiLine
+    label: Scale
+    helpMarkDown: One service=count per line, the number of containers to run for that service, 0 to 10000, overriding the compose file.
+  - name: pull
+    type: pickList
+    label: Pull images
+    default: policy
+    options:
+      policy: As the compose file's pull_policy says
+      always: Always
+      missing: When missing
+      never: Never
+    helpMarkDown: When up pulls the images. A pull that brings a new image recreates the containers using it, which is a change; a pull that brings the same image is not.
+  - name: build
+    type: pickList
+    label: Build images
+    default: policy
+    options:
+      policy: As the compose file says (when an image is missing)
+      always: Always
+      never: Never
+    helpMarkDown: When up builds the images of services that have a build section.
+  - name: recreate
+    type: pickList
+    label: Recreate containers
+    default: auto
+    options:
+      auto: When the configuration or image changed
+      always: Always
+      never: Never
+    helpMarkDown: When up recreates existing containers. Always recreates them on every run, so the run always reports a change.
+  - name: dependencies
+    type: boolean
+    label: Include dependencies
+    default: true
+    helpMarkDown: Also bring up or restart the services that the services given depend on.
+  - name: renewAnonVolumes
+    type: boolean
+    label: Renew anonymous volumes
+    default: false
+    helpMarkDown: Make recreated containers new anonymous volumes instead of taking over the old ones' data.
+  - name: removeOrphans
+    type: boolean
+    label: Remove orphans
+    default: false
+    helpMarkDown: Remove containers of services no longer in the compose file (up and down).
+  - name: removeImages
+    type: pickList
+    label: Remove images (absent)
+    default: none
+    options:
+      none: Keep the images
+      all: All images the services use
+      local: Only images without a custom tag
+    helpMarkDown: Which images down also removes.
+  - name: removeVolumes
+    type: boolean
+    label: Remove volumes (absent)
+    default: false
+    helpMarkDown: Down also removes the project's named volumes and the containers' anonymous volumes, with their data.
+  - name: stopTimeout
+    type: int
+    label: Stop timeout (seconds)
+    helpMarkDown: Seconds to wait for a container to stop before it is killed, 0 to 86400, when up, stop, restart or down stops one. Empty uses the compose file's or Docker's default.
+  - name: wait
+    type: boolean
+    label: Wait until running
+    default: false
+    helpMarkDown: With state present, wait until the services are running, and healthy when they have a health check; the step fails when one is not.
+  - name: waitTimeout
+    type: int
+    label: Wait timeout (seconds)
+    helpMarkDown: The most seconds wait waits, 0 to 86400. Needs wait. Empty waits without a limit (the timeout input still stops the command).
+  - name: assumeYes
+    type: boolean
+    label: Answer yes to prompts
+    default: false
+    helpMarkDown: Answer yes when up asks a question, such as whether to recreate a volume whose configuration changed. Off answers no, which keeps the volume. Needs docker compose 2.32 or later.
+  - name: checkFilesExisting
+    type: boolean
+    label: Check that a compose file exists
+    default: true
+    helpMarkDown: Fail before running anything when files is empty and the project folder holds none of compose.yaml, compose.yml, docker-compose.yaml and docker-compose.yml.
+  - name: ignoreBuildEvents
+    type: boolean
+    label: A build alone is no change
+    default: true
+    helpMarkDown: Off counts every build as a change, so with build set to always each run reports a change. On, a build is a change only when its new image recreates a container.
+  - name: dockerHost
+    type: string
+    label: Docker host
+    helpMarkDown: The daemon to use, as unix:///var/run/docker.sock, npipe:////./pipe/docker_engine or tcp://host:2376. Empty uses the docker CLI's default on the agent. ssh:// hosts are not supported.
+  - name: tls
+    type: boolean
+    label: Use TLS
+    default: false
+    helpMarkDown: Talk to a tcp:// daemon over TLS without checking its certificate.
+  - name: validateCerts
+    type: boolean
+    label: Check the daemon's certificate
+    default: false
+    helpMarkDown: Talk to a tcp:// daemon over TLS and check its certificate against caPath (or the agent user's ~/.docker/ca.pem).
+  - name: caPath
+    type: filePath
+    label: CA certificate
+    helpMarkDown: The CA certificate that signed the daemon's certificate, as a PEM file on the agent or the PEM text itself.
+  - name: clientCert
+    type: filePath
+    label: Client certificate
+    helpMarkDown: The client certificate for a daemon that asks for one, as a PEM file on the agent or the PEM text. Needs clientKey.
+  - name: clientKey
+    type: filePath
+    label: Client key
+    helpMarkDown: The client certificate's private key, as a PEM file on the agent or the PEM text (for example a secret variable, which is masked). Needs clientCert.
+  - name: apiVersion
+    type: string
+    label: API version
+    default: auto
+    helpMarkDown: The Docker API version to use, such as 1.47, or auto to agree it with the daemon.
+  - name: timeout
+    type: int
+    label: Command timeout (seconds)
+    helpMarkDown: How long each docker command may run, 1 to 86400 seconds. Empty or 0 means no limit, which suits pulls and builds that take long.
+  - name: debug
+    type: boolean
+    label: Debug
+    default: false
+    helpMarkDown: Run the docker CLI with debug output.
+  - name: checkOnly
+    type: boolean
+    label: Check only
+    default: false
+    helpMarkDown: Report what would change and change nothing. For present and stopped this is compose's own dry run, which cannot know whether a pull or build would bring a new image; for absent with removeImages, the images come from compose's dry run of down.
+outputs:
+  - name: changed
+  - name: containers
+  - name: images
+  - name: actions
+  - name: resultFile
+execution:
+  process:
+    target: bin/task
+    platforms: [linux-x64, windows-x64]

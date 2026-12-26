@@ -1,0 +1,501 @@
+# SPDX-License-Identifier: Apache-2.0
+id: ef8f4c1b-756d-41b8-981c-e75784e49a77
+name: DockerContainer
+version: 1.0.0
+friendlyName: Docker container
+description: Create, update, recreate, start, stop or remove a Docker container on the agent's Docker daemon, comparing every option given with the container that exists.
+category: Deploy
+minimumAgentVersion: 1.0.0
+demands: []
+inputs:
+  - name: name
+    type: string
+    label: Container name
+    required: true
+    helpMarkDown: The name of the container. Letters, digits and _ . -, at least two characters, starting with a letter or digit.
+  - name: state
+    type: pickList
+    label: State
+    default: started
+    options:
+      started: Started
+      present: Present
+      stopped: Stopped
+      healthy: Healthy
+      absent: Absent
+    helpMarkDown: Started creates the container when missing and makes sure it runs. Present only makes sure it exists (a new one is not started). Stopped creates it when missing and stops it. Healthy is started, then waits until its health check passes. Absent stops and removes it.
+  - name: image
+    type: string
+    label: Image
+    helpMarkDown: The image, such as nginx:1.27 or registry.example.com/app@sha256:... Needed to create the container. When the container exists, it is recreated when it runs another image (see comparisons, imageComparison and imageNameMismatch).
+  - name: pull
+    type: pickList
+    label: Pull the image
+    default: missing
+    options:
+      missing: When it is not on the agent
+      always: Always look for a newer one
+      never: Never
+      'true': Always (as always)
+      'false': When missing (as missing)
+    helpMarkDown: When to pull the image. Always pulls on every run; it counts as a change only when a newer image arrives. Registry sign-in comes from the agent user's docker login.
+  - name: pullCheckModeBehavior
+    type: pickList
+    label: Pull in check-only runs
+    default: image_not_present
+    options:
+      image_not_present: Report a pull only when the image is missing
+      always: Report a pull whenever pull is always
+    helpMarkDown: What a checkOnly run reports for the pull, which it never runs.
+  - name: platform
+    type: string
+    label: Platform
+    helpMarkDown: The platform to pull and create for, such as linux/amd64 or linux/arm64/v8. Compared with the platform of the container's image.
+  - name: imageComparison
+    type: pickList
+    label: Image defaults to compare against
+    default: desired-image
+    options:
+      desired-image: The image given
+      current-image: The image the container runs now
+    helpMarkDown: Which image's own env, labels, exposed ports and volumes count as expected extras under strict comparison.
+  - name: imageLabelMismatch
+    type: pickList
+    label: Image labels not given
+    default: ignore
+    options:
+      ignore: Ignore them
+      fail: Fail
+    helpMarkDown: With strict comparison of labels, whether labels the image carries but labels does not give are fine or make the task fail.
+  - name: imageNameMismatch
+    type: pickList
+    label: Same image under another name
+    default: recreate
+    options:
+      recreate: Recreate the container
+      ignore: Leave it
+    helpMarkDown: What to do when the container runs the same image ID as the image given, but was created with another name or tag for it.
+  - name: command
+    type: string
+    label: Command
+    helpMarkDown: The command, as one line split as a shell would (quotes, no expansion), or a YAML list such as ["sh", "-c", "echo hi"]. Empty keeps the image's command.
+  - name: entrypoint
+    type: string
+    label: Entrypoint
+    helpMarkDown: The entrypoint, written as the command is. Its first word is the program; the rest go before the command. Setting it also drops the image's default command.
+  - name: env
+    type: multiLine
+    label: Environment variables
+    helpMarkDown: One NAME=value per line. Values go to Docker through a private env file, never on a command line, are masked in the log when 4 or more characters long, and are always hidden in the outputs and the diff. Use secret variables for passwords.
+  - name: envFile
+    type: filePath
+    label: Env file
+    helpMarkDown: A file on the agent with NAME=value lines (# starts a comment). env wins over it for the same name. Every line needs a value.
+  - name: labels
+    type: multiLine
+    label: Labels
+    helpMarkDown: One key=value per line.
+  - name: publishedPorts
+    type: multiLine
+    label: Published ports
+    helpMarkDown: One per line or comma, as [hostIp:][hostPort:]containerPort[/tcp|udp|sctp], such as 8080:80, 127.0.0.1:5432:5432 or [::1]:53:53/udp. Ranges such as 8000-8010:8000-8010 work.
+  - name: publishAllPorts
+    type: boolean
+    label: Publish all exposed ports
+    helpMarkDown: Publish every exposed port of the container on a random host port.
+  - name: defaultHostIp
+    type: string
+    label: Default host IP
+    helpMarkDown: The host address used for a published port that names none, such as 127.0.0.1. Empty leaves it to Docker.
+  - name: exposedPorts
+    type: multiLine
+    label: Exposed ports
+    helpMarkDown: Ports to expose without publishing them, one per line or comma, such as 9000 or 53/udp or 8000-8010.
+  - name: volumes
+    type: multiLine
+    label: Volumes
+    helpMarkDown: One per line, as source:target[:options] (a host path or a named volume, options such as ro or rw,z), a relative source such as ./data taken from the step's working folder, or a target alone for an anonymous volume.
+  - name: mounts
+    type: multiLine
+    label: Mounts
+    helpMarkDown: 'A YAML list of mounts, each with target and type (volume, bind, tmpfs, npipe, cluster, image) and any of source, readOnly, consistency, propagation, nonRecursive, readOnlyNonRecursive, readOnlyForceRecursive, createMountpoint, noCopy, labels, volumeDriver, volumeOptions, subpath, tmpfsSize, tmpfsMode. Credential-like volumeOptions values (such as a cifs password) are masked, but reach the docker CLI command line. gwPriority, image mounts and createMountpoint need a newer docker CLI than some agents have. Example: - {type: bind, source: /srv/www, target: /usr/share/nginx/html, readOnly: true}'
+  - name: volumeDriver
+    type: string
+    label: Volume driver
+    helpMarkDown: The driver for the container's volumes, such as local.
+  - name: volumesFrom
+    type: multiLine
+    label: Volumes from
+    helpMarkDown: Containers whose volumes this one mounts, one per line, as name or name:ro.
+  - name: tmpfs
+    type: multiLine
+    label: tmpfs mounts
+    helpMarkDown: One per line, as /path or /path:options such as /run:rw,size=64m.
+  - name: networkMode
+    type: string
+    label: Network mode
+    helpMarkDown: bridge, host, none, container:<name> or a network name. Empty uses the first entry of networks, or Docker's default when networks is empty.
+  - name: networks
+    type: multiLine
+    label: Networks
+    helpMarkDown: 'A YAML list of networks to connect, each a name or a mapping with name and any of ipv4Address, ipv6Address, aliases, links, macAddress, driverOpts, gwPriority. Example: - {name: app, aliases: [web]}. Only networks listed are compared; with comparisons networks=strict the container leaves the others.'
+  - name: macAddress
+    type: string
+    label: MAC address
+    helpMarkDown: The container's MAC address, such as 02:42:ac:11:00:02.
+  - name: links
+    type: multiLine
+    label: Links
+    helpMarkDown: Legacy links to other containers, one per line or comma, as name or name:alias.
+  - name: etcHosts
+    type: multiLine
+    label: Extra hosts
+    helpMarkDown: Lines added to the container's /etc/hosts, one hostname=address per line, such as db=10.0.0.5. host-gateway names the Docker host.
+  - name: dnsServers
+    type: multiLine
+    label: DNS servers
+    helpMarkDown: DNS server addresses, one per line or comma.
+  - name: dnsSearchDomains
+    type: multiLine
+    label: DNS search domains
+    helpMarkDown: DNS search domains, one per line or comma.
+  - name: dnsOpts
+    type: multiLine
+    label: DNS options
+    helpMarkDown: resolv.conf options such as ndots:2, one per line or comma.
+  - name: hostname
+    type: string
+    label: Host name
+    helpMarkDown: The container's host name.
+  - name: domainname
+    type: string
+    label: Domain name
+    helpMarkDown: The container's domain name.
+  - name: user
+    type: string
+    label: User
+    helpMarkDown: The user (and group) the command runs as, such as 1000:1000 or www-data.
+  - name: groups
+    type: multiLine
+    label: Extra groups
+    helpMarkDown: More groups for the container's user, one per line or comma.
+  - name: workingDir
+    type: string
+    label: Working folder
+    helpMarkDown: The folder the command starts in, inside the container.
+  - name: interactive
+    type: boolean
+    label: Keep stdin open
+    helpMarkDown: Keep the container's standard input open.
+  - name: tty
+    type: boolean
+    label: Terminal
+    helpMarkDown: Give the container a terminal.
+  - name: init
+    type: boolean
+    label: Init process
+    helpMarkDown: Run an init process in the container that forwards signals and reaps processes.
+  - name: healthcheck
+    type: multiLine
+    label: Health check
+    helpMarkDown: 'A YAML mapping with test (a shell line, [CMD, ...], [CMD-SHELL, line] or NONE to turn it off), interval, timeout, startPeriod, startInterval (such as 30s or 1m30s) and retries. Example: {test: "curl -f http://localhost/ || exit 1", interval: 10s, retries: 3}. A test given as [CMD, ...] runs through the image''s shell, as the docker CLI takes a shell line. testCliCompatible: true lets you leave test out to keep the image''s.'
+  - name: healthyWaitTimeout
+    type: int
+    label: Healthy wait (seconds)
+    default: 300
+    helpMarkDown: With state healthy, how long to wait for the health check to pass, 0 to 86400 seconds.
+  - name: restartPolicy
+    type: pickList
+    label: Restart policy
+    options:
+      'no': Never
+      on-failure: On failure
+      always: Always
+      unless-stopped: Unless stopped
+    helpMarkDown: When Docker restarts the container. Changed in place, without a recreate.
+  - name: restartRetries
+    type: int
+    label: Restart retries
+    helpMarkDown: With restartPolicy on-failure, the most restarts.
+  - name: stopSignal
+    type: string
+    label: Stop signal
+    helpMarkDown: The signal that stops the container, such as SIGTERM or SIGQUIT.
+  - name: stopTimeout
+    type: int
+    label: Stop timeout (seconds)
+    helpMarkDown: Seconds to wait after the stop signal before killing the container. Set on the container and used when the task stops or restarts it.
+  - name: killSignal
+    type: string
+    label: Kill signal
+    helpMarkDown: With forceKill, the signal sent, such as SIGKILL (the default) or SIGINT.
+  - name: forceKill
+    type: boolean
+    label: Kill instead of stop
+    default: false
+    helpMarkDown: Kill the container instead of stopping it gracefully, when the task stops or removes it.
+  - name: autoRemove
+    type: boolean
+    label: Remove when it ends
+    helpMarkDown: Docker removes the container when it exits.
+  - name: removalWaitTimeout
+    type: int
+    label: Removal wait (seconds)
+    default: 60
+    helpMarkDown: How long to wait for a removed container to be gone, 0 to 86400 seconds.
+  - name: keepVolumes
+    type: boolean
+    label: Keep anonymous volumes
+    default: true
+    helpMarkDown: When the container is removed or recreated, keep its anonymous volumes on the host. A recreated container gets new, empty anonymous volumes either way; the kept ones are not attached to it. False removes them with the old container.
+  - name: recreate
+    type: boolean
+    label: Always recreate
+    default: false
+    helpMarkDown: Remove and create the container again on every run, so every run reports a change. A recreate (this, or any option that differs) uses only the options given, so settings made another way are lost. The old container is renamed to name-mz-old and removed once the new one is created.
+  - name: restart
+    type: boolean
+    label: Restart
+    default: false
+    helpMarkDown: With state started or healthy, restart a container that already runs, so the run reports a change.
+  - name: paused
+    type: boolean
+    label: Paused
+    helpMarkDown: True pauses a running container, false unpauses it. Empty leaves it.
+  - name: detach
+    type: boolean
+    label: Run in the background
+    default: true
+    helpMarkDown: False starts the container, waits for it to end and sets status to its exit code; a code other than 0 fails the step. Needs state started.
+  - name: outputLogs
+    type: boolean
+    label: Log the container's output
+    default: false
+    helpMarkDown: With detach false, write what the container prints to the step log.
+  - name: cleanup
+    type: boolean
+    label: Remove after it ends
+    default: false
+    helpMarkDown: With detach false, remove the container once it has ended.
+  - name: privileged
+    type: boolean
+    label: Privileged
+    helpMarkDown: Give the container every capability and access to the host's devices.
+  - name: capabilities
+    type: multiLine
+    label: Add capabilities
+    helpMarkDown: Linux capabilities to add, such as NET_ADMIN, one per line or comma.
+  - name: capDrop
+    type: multiLine
+    label: Drop capabilities
+    helpMarkDown: Linux capabilities to drop, such as MKNOD or ALL, one per line or comma.
+  - name: securityOpts
+    type: multiLine
+    label: Security options
+    helpMarkDown: One per line, such as no-new-privileges or seccomp=unconfined. Docker adds some of its own (label=disable with privileged), and a seccomp=<file> profile or systempaths cannot be read back, so those are not compared.
+  - name: readOnly
+    type: boolean
+    label: Read-only root file system
+    helpMarkDown: Mount the container's root file system read-only.
+  - name: usernsMode
+    type: string
+    label: User namespace mode
+    helpMarkDown: The user namespace, such as host.
+  - name: ipcMode
+    type: string
+    label: IPC mode
+    helpMarkDown: The IPC namespace, such as private, shareable, host or container:<name>.
+  - name: pidMode
+    type: string
+    label: PID mode
+    helpMarkDown: The PID namespace, such as host or container:<name>.
+  - name: uts
+    type: string
+    label: UTS mode
+    helpMarkDown: The UTS namespace, such as host.
+  - name: cgroupnsMode
+    type: pickList
+    label: cgroup namespace
+    options:
+      host: Host
+      private: Private
+    helpMarkDown: Whether the container gets its own cgroup namespace.
+  - name: cgroupParent
+    type: string
+    label: Parent cgroup
+    helpMarkDown: The cgroup the container's cgroup goes under.
+  - name: runtime
+    type: string
+    label: Runtime
+    helpMarkDown: The OCI runtime, such as runc.
+  - name: sysctls
+    type: multiLine
+    label: Kernel parameters
+    helpMarkDown: One name=value per line, such as net.ipv4.ip_forward=1.
+  - name: ulimits
+    type: multiLine
+    label: Limits
+    helpMarkDown: One per line or comma, as name=soft[:hard], such as nofile=1024:2048.
+  - name: devices
+    type: multiLine
+    label: Devices
+    helpMarkDown: Host devices for the container, one per line or comma, as /dev/host[:/dev/container[:rwm]].
+  - name: deviceCgroupRules
+    type: multiLine
+    label: Device cgroup rules
+    helpMarkDown: One rule per line, such as c 1:3 mr.
+  - name: deviceRequests
+    type: multiLine
+    label: Device requests (GPUs)
+    helpMarkDown: 'A YAML list, each with count (a number or all) or deviceIds, and optional driver and capabilities. Example: - {driver: nvidia, count: all, capabilities: [gpu]}.'
+  - name: memory
+    type: string
+    label: Memory limit
+    helpMarkDown: Such as 512m or 2g. Changed in place.
+  - name: memoryReservation
+    type: string
+    label: Memory reservation
+    helpMarkDown: A soft memory limit, such as 256m. Changed in place.
+  - name: memorySwap
+    type: string
+    label: Memory plus swap
+    helpMarkDown: Memory plus swap, such as 1g, or -1 for no limit. Changed in place.
+  - name: memorySwappiness
+    type: int
+    label: Memory swappiness
+    helpMarkDown: 0 to 100. Hosts with cgroup v2 do not support it; Docker then drops it with a warning.
+  - name: oomKiller
+    type: boolean
+    label: Turn off the OOM killer
+    helpMarkDown: True turns off the kernel's out-of-memory killer for the container (where the host supports it).
+  - name: oomScoreAdj
+    type: int
+    label: OOM score adjustment
+    helpMarkDown: -1000 to 1000.
+  - name: shmSize
+    type: string
+    label: /dev/shm size
+    helpMarkDown: Such as 64m.
+  - name: cpus
+    type: string
+    label: CPUs
+    helpMarkDown: The number of CPUs, such as 1.5. Changed in place.
+  - name: cpuShares
+    type: int
+    label: CPU shares
+    helpMarkDown: The relative CPU weight, such as 512. Changed in place.
+  - name: cpuPeriod
+    type: int
+    label: CPU period
+    helpMarkDown: The CFS period in microseconds. Changed in place.
+  - name: cpuQuota
+    type: int
+    label: CPU quota
+    helpMarkDown: The CFS quota in microseconds per period. Changed in place.
+  - name: cpusetCpus
+    type: string
+    label: CPUs allowed
+    helpMarkDown: Such as 0-3 or 0,1. Changed in place.
+  - name: cpusetMems
+    type: string
+    label: Memory nodes allowed
+    helpMarkDown: Such as 0 or 0-1. Changed in place.
+  - name: blkioWeight
+    type: int
+    label: Block IO weight
+    helpMarkDown: 10 to 1000. Used when the container is created; on an existing container a different value only gives a warning and is not applied.
+  - name: deviceReadBps
+    type: multiLine
+    label: Device read rate
+    helpMarkDown: One per line or comma, as /dev/name:rate, such as /dev/sda:10m (bytes per second).
+  - name: deviceWriteBps
+    type: multiLine
+    label: Device write rate
+    helpMarkDown: One per line or comma, as /dev/name:rate, such as /dev/sda:10m (bytes per second).
+  - name: deviceReadIops
+    type: multiLine
+    label: Device read operations
+    helpMarkDown: One per line or comma, as /dev/name:count, such as /dev/sda:1000 (operations per second).
+  - name: deviceWriteIops
+    type: multiLine
+    label: Device write operations
+    helpMarkDown: One per line or comma, as /dev/name:count, such as /dev/sda:1000 (operations per second).
+  - name: pidsLimit
+    type: int
+    label: Process limit
+    helpMarkDown: The most processes, or 0 or -1 for no limit. Changed in place.
+  - name: storageOpts
+    type: multiLine
+    label: Storage options
+    helpMarkDown: One key=value per line, such as size=20G. Credential-like values are masked as for logOptions.
+  - name: logDriver
+    type: string
+    label: Log driver
+    helpMarkDown: Such as json-file, local or syslog.
+  - name: logOptions
+    type: multiLine
+    label: Log options
+    helpMarkDown: One key=value per line, such as max-size=10m. Only the keys given are compared, as the daemon adds its own defaults. Values that look like credentials (a key or value naming a password, token, secret, key or auth) are masked in the log and hidden in the diff and the container output, but the docker CLI takes them on its command line.
+  - name: comparisons
+    type: multiLine
+    label: Comparisons
+    helpMarkDown: 'One option=mode per line, mode strict, allow_more_present or ignore, and * for every option not named. Only options given are compared. Strict lists and maps must match exactly, apart from what the image adds; allow_more_present lets the container have more; ignore never recreates for it. networks is allow_more_present unless set; image=ignore keeps a container on an older image.'
+  - name: dockerHost
+    type: string
+    label: Docker host
+    helpMarkDown: The daemon to use, as unix:///var/run/docker.sock, npipe:////./pipe/docker_engine or tcp://host:2376. Empty uses the docker CLI's default on the agent. ssh:// hosts are not supported.
+  - name: tls
+    type: boolean
+    label: Use TLS
+    default: false
+    helpMarkDown: Talk to a tcp:// daemon over TLS without checking its certificate.
+  - name: validateCerts
+    type: boolean
+    label: Check the daemon's certificate
+    default: false
+    helpMarkDown: Talk to a tcp:// daemon over TLS and check its certificate against caPath (or the agent user's ~/.docker/ca.pem).
+  - name: caPath
+    type: filePath
+    label: CA certificate
+    helpMarkDown: The CA certificate that signed the daemon's certificate, as a PEM file on the agent or the PEM text itself.
+  - name: clientCert
+    type: filePath
+    label: Client certificate
+    helpMarkDown: The client certificate for a daemon that asks for one, as a PEM file on the agent or the PEM text. Needs clientKey.
+  - name: clientKey
+    type: filePath
+    label: Client key
+    helpMarkDown: The client certificate's private key, as a PEM file on the agent or the PEM text (for example a secret variable, which is masked). Needs clientCert.
+  - name: apiVersion
+    type: string
+    label: API version
+    default: auto
+    helpMarkDown: The Docker API version to use, such as 1.47, or auto to agree it with the daemon.
+  - name: timeout
+    type: int
+    label: Timeout (seconds)
+    helpMarkDown: How long each docker command may run, 1 to 86400 seconds. Empty or 0 means no limit, the default, as a pull or a run with detach false can take long.
+  - name: debug
+    type: boolean
+    label: Debug
+    default: false
+    helpMarkDown: Run the docker CLI with debug output.
+  - name: checkOnly
+    type: boolean
+    label: Check only
+    default: false
+    helpMarkDown: Report what would change and change nothing.
+  - name: diff
+    type: boolean
+    label: Show the difference
+    default: false
+    helpMarkDown: Log the container's state, image and the options given before and after the change. Env values are never shown.
+outputs:
+  - name: changed
+  - name: container
+  - name: status
+  - name: resultFile
+execution:
+  process:
+    target: bin/task
+    platforms: [linux-x64, windows-x64]

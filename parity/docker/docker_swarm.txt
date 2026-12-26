@@ -1,0 +1,40 @@
+# SPDX-License-Identifier: Apache-2.0
+task: DockerSwarm
+advertiseAddr
+autolockManagers
+caForceRotate
+dataPathAddr
+dataPathPort
+defaultAddrPool
+dispatcherHeartbeatPeriod
+electionTick skip: the docker CLI has no flag for the Raft election tick
+force
+heartbeatTick skip: the docker CLI has no flag for the Raft heartbeat tick
+joinToken
+keepOldSnapshots
+labels skip: the docker CLI has no flag for swarm labels
+listenAddr
+logEntriesForSlowFollowers skip: the docker CLI has no flag for it
+name skip: Docker accepts only the swarm name default and the CLI has no flag for it
+nodeCertExpiry
+nodeId
+remoteAddrs
+rotateManagerToken
+rotateWorkerToken
+signingCaCert
+signingCaKey
+snapshotInterval
+state
+subnetSize
+taskHistoryRetentionLimit
+apiVersion
+caPath
+clientCert
+clientKey
+debug
+dockerHost
+timeout
+tls
+tlsHostname skip: the docker CLI has no setting for the TLS server name; it checks the name in dockerHost
+useSshClient skip: ssh:// daemons are refused, the agent runs on the Docker machine
+validateCerts

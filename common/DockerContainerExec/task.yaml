@@ -1,0 +1,113 @@
+# SPDX-License-Identifier: Apache-2.0
+id: 1d60ef61-a265-4fea-a91d-c02297ba73d8
+name: DockerContainerExec
+version: 1.0.0
+friendlyName: Docker container exec
+description: Run one command inside a running Docker container with docker exec, with no shell, and keep its exit code and output.
+category: Utility
+minimumAgentVersion: 1.0.0
+demands: []
+inputs:
+  - name: container
+    type: string
+    label: Container
+    required: true
+    helpMarkDown: The running container's name or ID. Letters, digits and _ . -, starting with a letter or digit.
+  - name: argv
+    type: multiLine
+    label: Program and arguments, one per line
+    helpMarkDown: The program on the first line and each argument on its own line, passed exactly as written. Blank lines are left out. Give this or command.
+  - name: command
+    type: string
+    label: Command line
+    helpMarkDown: The program and its arguments on one line, split into words as a shell would (with ' and " quotes and \ escapes), but no shell runs it, so pipes, redirects, ; and $(...) reach the program as plain text. To use a shell, run sh -c '...' yourself. Give this or argv.
+  - name: chdir
+    type: string
+    label: Working folder in the container
+    helpMarkDown: The folder inside the container the command runs in, as an absolute path. Empty uses the container's own working folder.
+  - name: env
+    type: multiLine
+    label: Environment variables
+    helpMarkDown: One NAME=value per line, set for the command only. The values go to the docker CLI in a private temporary file, never on its command line, and each value of 4 or more characters is masked in the step log.
+  - name: user
+    type: string
+    label: User
+    helpMarkDown: The user to run as inside the container, as a name or ID, optionally with a group (user:group). Empty uses the container's user.
+  - name: stdin
+    type: multiLine
+    label: Standard input
+    helpMarkDown: Text written to the command's standard input. Empty means no input. Not with detach or tty.
+  - name: stdinAddNewline
+    type: boolean
+    label: End the input with a line break
+    default: true
+    helpMarkDown: Adds one line break after the stdin text.
+  - name: stripEmptyEnds
+    type: boolean
+    label: Trim trailing line breaks from the outputs
+    default: true
+    helpMarkDown: The stdout and stderr outputs end without trailing line breaks. Set false to keep them as the command wrote them.
+  - name: tty
+    type: boolean
+    label: Allocate a terminal
+    default: false
+    helpMarkDown: Give the command a pseudo terminal, for programs that act differently without one. Its stdout and stderr then come back as one stream.
+  - name: detach
+    type: boolean
+    label: Run in the background
+    default: false
+    helpMarkDown: Start the command and return at once, without waiting for it. The rc, stdout and stderr outputs are then not set.
+  - name: dockerHost
+    type: string
+    label: Docker host
+    helpMarkDown: The daemon to use, as unix:///var/run/docker.sock, npipe:////./pipe/docker_engine or tcp://host:2376. Empty uses the docker CLI's default on the agent. ssh:// hosts are not supported.
+  - name: tls
+    type: boolean
+    label: Use TLS
+    default: false
+    helpMarkDown: Talk to a tcp:// daemon over TLS without checking its certificate.
+  - name: validateCerts
+    type: boolean
+    label: Check the daemon's certificate
+    default: false
+    helpMarkDown: Talk to a tcp:// daemon over TLS and check its certificate against caPath (or the agent user's ~/.docker/ca.pem).
+  - name: caPath
+    type: filePath
+    label: CA certificate
+    helpMarkDown: The CA certificate that signed the daemon's certificate, as a PEM file on the agent or the PEM text itself.
+  - name: clientCert
+    type: filePath
+    label: Client certificate
+    helpMarkDown: The client certificate for a daemon that asks for one, as a PEM file on the agent or the PEM text. Needs clientKey.
+  - name: clientKey
+    type: filePath
+    label: Client key
+    helpMarkDown: The client certificate's private key, as a PEM file on the agent or the PEM text (for example a secret variable, which is masked). Needs clientCert.
+  - name: apiVersion
+    type: string
+    label: API version
+    default: auto
+    helpMarkDown: The Docker API version to use, such as 1.47, or auto to agree it with the daemon.
+  - name: timeout
+    type: int
+    label: Timeout (seconds)
+    helpMarkDown: How long each docker command may run, 1 to 86400 seconds. Empty or 0 means no limit.
+  - name: debug
+    type: boolean
+    label: Debug
+    default: false
+    helpMarkDown: Run the docker CLI with debug output.
+  - name: checkOnly
+    type: boolean
+    label: Check only
+    default: false
+    helpMarkDown: Report that the command would run and run nothing. A real run always counts as a change.
+outputs:
+  - name: changed
+  - name: rc
+  - name: stdout
+  - name: stderr
+execution:
+  process:
+    target: bin/task
+    platforms: [linux-x64, windows-x64]

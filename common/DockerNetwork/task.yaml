@@ -1,0 +1,155 @@
+# SPDX-License-Identifier: Apache-2.0
+id: 1f3bd747-2d1d-41b2-89c7-ca7a56e73f6d
+name: DockerNetwork
+version: 1.0.0
+friendlyName: Docker network
+description: Create, recreate or remove a Docker network on the agent's Docker daemon, with its driver, address ranges, options and labels, and connect containers to it.
+category: Deploy
+minimumAgentVersion: 1.0.0
+demands: []
+inputs:
+  - name: name
+    type: string
+    label: Network name
+    required: true
+    helpMarkDown: The name of the network. Letters, digits and _ . -, starting with a letter or digit. A network ID is not taken as its name.
+  - name: state
+    type: pickList
+    label: State
+    default: present
+    options:
+      present: Present
+      absent: Absent
+    helpMarkDown: Present creates the network when it is missing, and recreates it when a setting given differs; absent removes it when it exists. Recreating disconnects its containers and connects them again, without the aliases or fixed addresses they had on it, and keeps none of its old settings that are not given. The networks bridge, host and none of Docker itself are never removed or recreated.
+  - name: driver
+    type: string
+    label: Driver
+    helpMarkDown: The network driver, such as bridge, overlay, macvlan or ipvlan. Empty uses bridge for a new network and does not compare it for an existing one.
+  - name: driverOptions
+    type: multiLine
+    label: Driver options
+    helpMarkDown: One key=value per line for the driver, such as com.docker.network.bridge.name=br-web. Only the keys given are compared with an existing network. A value whose key or value names a password, token, secret, key or auth is masked in the log and shown as (hidden) in the diff and the network output, but reaches the docker command line.
+  - name: labels
+    type: multiLine
+    label: Labels
+    helpMarkDown: One key=value per line. Only the keys given are compared with an existing network.
+  - name: ipamDriver
+    type: string
+    label: Address driver
+    helpMarkDown: The IP address management driver, such as default. Empty leaves it to Docker and does not compare it.
+  - name: ipamDriverOptions
+    type: multiLine
+    label: Address driver options
+    helpMarkDown: One key=value per line for the address driver. Only the keys given are compared. Credential-like values are masked and hidden as for driverOptions.
+  - name: ipamConfig
+    type: multiLine
+    label: Address ranges
+    helpMarkDown: "A YAML or JSON list of address ranges, each with subnet and optionally iprange (the part containers get addresses from), gateway and auxAddresses (host names mapped to addresses Docker must not hand out). Every address must be inside its subnet. Example: `[{subnet: 172.20.0.0/16, iprange: 172.20.10.0/24, gateway: 172.20.0.1, auxAddresses: {router: 172.20.0.2}}]`. When given, an existing network must have these subnets and no other of the same address family (IPv4 or IPv6), with the parts given; empty does not compare the ranges."
+  - name: connected
+    type: multiLine
+    label: Connected containers
+    helpMarkDown: Containers (names or IDs, one per line or separated by commas) that must be on the network; each must exist. Unless appends is true, other containers are disconnected. Empty leaves the containers on the network as they are.
+  - name: appends
+    type: boolean
+    label: Keep other containers
+    default: false
+    helpMarkDown: Connect the containers in connected and leave the others on the network connected.
+  - name: internal
+    type: boolean
+    label: Internal
+    helpMarkDown: True keeps the network's containers from reaching outside networks. Leave empty to keep it as it is (not internal for a new network).
+  - name: attachable
+    type: boolean
+    label: Attachable
+    helpMarkDown: For a swarm network, true lets plain containers connect to it, not only services. Leave empty to keep it as it is.
+  - name: ingress
+    type: boolean
+    label: Ingress
+    helpMarkDown: True makes the swarm routing-mesh network. Leave empty to keep it as it is.
+  - name: enableIpv4
+    type: boolean
+    label: IPv4
+    helpMarkDown: False makes a network without IPv4 addresses (needs Docker 28 or later). Leave empty to keep it as it is.
+  - name: enableIpv6
+    type: boolean
+    label: IPv6
+    helpMarkDown: True gives the network IPv6 addresses. Leave empty to keep it as it is.
+  - name: scope
+    type: pickList
+    label: Scope
+    options:
+      local: Local
+      global: Global
+      swarm: Swarm
+    helpMarkDown: Where the network is known. Empty leaves it to the driver and does not compare it.
+  - name: configOnly
+    type: boolean
+    label: Configuration only
+    helpMarkDown: True makes a network that only holds settings for other networks (see configFrom) and has no containers. Leave empty to keep it as it is.
+  - name: configFrom
+    type: string
+    label: Settings from
+    helpMarkDown: The name of a configuration-only network to take the settings from. Empty does not compare it.
+  - name: force
+    type: boolean
+    label: Force
+    default: false
+    helpMarkDown: With present, disconnect every container, remove the network and create it again on every run, so every run reports a change. With absent, disconnect every container first, so the network can be removed.
+  - name: dockerHost
+    type: string
+    label: Docker host
+    helpMarkDown: The daemon to use, as unix:///var/run/docker.sock, npipe:////./pipe/docker_engine or tcp://host:2376. Empty uses the docker CLI's default on the agent. ssh:// hosts are not supported.
+  - name: tls
+    type: boolean
+    label: Use TLS
+    default: false
+    helpMarkDown: Talk to a tcp:// daemon over TLS without checking its certificate.
+  - name: validateCerts
+    type: boolean
+    label: Check the daemon's certificate
+    default: false
+    helpMarkDown: Talk to a tcp:// daemon over TLS and check its certificate against caPath (or the agent user's ~/.docker/ca.pem).
+  - name: caPath
+    type: filePath
+    label: CA certificate
+    helpMarkDown: The CA certificate that signed the daemon's certificate, as a PEM file on the agent or the PEM text itself.
+  - name: clientCert
+    type: filePath
+    label: Client certificate
+    helpMarkDown: The client certificate for a daemon that asks for one, as a PEM file on the agent or the PEM text. Needs clientKey.
+  - name: clientKey
+    type: filePath
+    label: Client key
+    helpMarkDown: The client certificate's private key, as a PEM file on the agent or the PEM text (for example a secret variable, which is masked). Needs clientCert.
+  - name: apiVersion
+    type: string
+    label: API version
+    default: auto
+    helpMarkDown: The Docker API version to use, such as 1.47, or auto to agree it with the daemon.
+  - name: timeout
+    type: int
+    label: Timeout (seconds)
+    default: 60
+    helpMarkDown: How long each docker command may run, 1 to 86400 seconds; 0 means no limit.
+  - name: debug
+    type: boolean
+    label: Debug
+    default: false
+    helpMarkDown: Run the docker CLI with debug output.
+  - name: checkOnly
+    type: boolean
+    label: Check only
+    default: false
+    helpMarkDown: Report what would change and change nothing.
+  - name: diff
+    type: boolean
+    label: Show the difference
+    default: false
+    helpMarkDown: Log the network's settings and containers before and after the change.
+outputs:
+  - name: changed
+  - name: network
+execution:
+  process:
+    target: bin/task
+    platforms: [linux-x64, windows-x64]

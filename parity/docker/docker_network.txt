@@ -1,0 +1,32 @@
+# SPDX-License-Identifier: Apache-2.0
+task: DockerNetwork
+name
+state
+driver
+driverOptions
+force
+appends
+connected
+enableIpv4
+enableIpv6
+internal
+attachable
+ingress
+configFrom
+configOnly
+scope
+labels
+ipamDriver
+ipamDriverOptions
+ipamConfig
+apiVersion
+caPath
+clientCert
+clientKey
+debug
+dockerHost
+timeout
+tls
+validateCerts
+tlsHostname skip: the docker CLI has no flag to check the daemon's certificate against another host name
+useSshClient skip: ssh:// daemons are refused; the agent runs on the Docker machine
