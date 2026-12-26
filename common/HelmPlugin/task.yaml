@@ -1,0 +1,51 @@
+# SPDX-License-Identifier: Apache-2.0
+id: d0c7eca5-639e-4781-aa0b-016297d08be6
+name: HelmPlugin
+version: 1.0.0
+friendlyName: Helm plugin
+description: Install, update or remove a helm plugin of the agent's user, changing only what differs.
+category: Deploy
+minimumAgentVersion: 1.0.0
+demands: []
+inputs:
+  - name: state
+    type: pickList
+    label: State
+    default: present
+    options:
+      present: Present
+      absent: Absent
+      latest: Latest
+    helpMarkDown: Present installs the plugin from pluginPath when it is missing; absent removes it when it is there; latest updates an installed plugin, and reports a change only when its version moved (a check-only run cannot know, so it reports one). helm updates only a plugin installed from a git repository URL; for one installed from a folder or an archive, latest fails.
+  - name: pluginPath
+    type: string
+    label: Plugin source
+    helpMarkDown: Where to install the plugin from, for present only, such as https://github.com/databus23/helm-diff, an http or https URL of a plugin archive (.tgz), or an absolute path on the agent to a plugin folder (helm installs no archive file from a local path). Put no user name or password in a URL. Installing or updating runs the plugin's own install or update hook, a program from that source, on the agent as the agent's user, so give only a source you trust; helm 3 checks no signature.
+  - name: pluginName
+    type: string
+    label: Plugin name
+    helpMarkDown: The plugin's name, as helm plugin list shows it, such as diff. Needed for absent and latest. For present it lets the step see that the plugin is already there; without it a local folder's plugin.yaml names it, and for a URL helm's own refusal to install twice is used, so a check-only run then reports a change it cannot rule out.
+  - name: pluginVersion
+    type: string
+    label: Plugin version
+    helpMarkDown: For present, the version (a tag of the plugin's repository) to install; empty takes the latest. With a URL it needs pluginName. When the plugin is already installed at another version the step fails and changes nothing.
+  - name: verify
+    type: boolean
+    label: Check the signature
+    default: true
+    helpMarkDown: For present, with helm 4 or later, false installs without checking the plugin's signature. helm 3 never checks one. Ignored for absent and latest.
+  - name: keyring
+    type: filePath
+    label: Keyring
+    helpMarkDown: For present, a file of public keys to check the plugin's signature with. Needs helm 4 or later.
+  - name: checkOnly
+    type: boolean
+    label: Check only
+    default: false
+    helpMarkDown: Report what would change and change nothing.
+outputs:
+  - name: changed
+execution:
+  process:
+    target: bin/task
+    platforms: [linux-x64, windows-x64]

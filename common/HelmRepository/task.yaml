@@ -1,0 +1,61 @@
+# SPDX-License-Identifier: Apache-2.0
+id: f3156f4c-6d40-4df3-b15b-157e06b5e1b7
+name: HelmRepository
+version: 1.0.0
+friendlyName: Helm chart repository
+description: Add or remove a chart repository in the helm configuration of the agent's user, changing it only when it differs.
+category: Deploy
+minimumAgentVersion: 1.0.0
+demands: []
+inputs:
+  - name: repoName
+    type: string
+    label: Repository name
+    required: true
+    helpMarkDown: The local name of the repository, as helm repo list shows it, such as stable. Letters, digits, . _ and -.
+  - name: repoUrl
+    type: string
+    label: Repository URL
+    helpMarkDown: The http or https address of the repository index, such as https://charts.example.com. Needed when state is present. Put no user name or password in it.
+  - name: repoState
+    type: pickList
+    label: State
+    default: present
+    options:
+      present: Present
+      absent: Absent
+    helpMarkDown: Present adds the repository when it is missing; absent removes it when it is there.
+  - name: repoUsername
+    type: string
+    label: User name
+    helpMarkDown: The user name for a repository that needs a login. Goes with repoPassword.
+  - name: repoPassword
+    type: string
+    label: Password
+    helpMarkDown: The password for repoUsername. Pass it from a secret variable; it is masked and reaches helm on its standard input only, never on the command line.
+  - name: passCredentials
+    type: boolean
+    label: Send the login to every host
+    default: false
+    helpMarkDown: True sends the user name and password also to other hosts the repository's charts live on, not only to the repository's own host.
+  - name: forceUpdate
+    type: boolean
+    label: Replace the repository
+    default: false
+    helpMarkDown: True adds the repository again even when one of that name exists, which replaces its address and login. helm cannot show a stored login, so this is the way to change one, and such a run always reports a change. False fails when the name points elsewhere.
+  - name: insecureSkipTlsVerify
+    type: boolean
+    label: Skip the certificate check
+    default: false
+    helpMarkDown: True does not check the repository server's TLS certificate. Use only for a test server.
+  - name: checkOnly
+    type: boolean
+    label: Check only
+    default: false
+    helpMarkDown: Report what would change and change nothing.
+outputs:
+  - name: changed
+execution:
+  process:
+    target: bin/task
+    platforms: [linux-x64, windows-x64]

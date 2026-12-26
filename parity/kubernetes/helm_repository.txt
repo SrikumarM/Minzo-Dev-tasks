@@ -1,0 +1,17 @@
+# SPDX-License-Identifier: Apache-2.0
+task: HelmRepository
+repoName
+repoUrl
+repoState
+repoUsername
+repoPassword
+passCredentials
+forceUpdate
+insecureSkipTlsVerify
+binaryPath skip: the shared helm runner runs helm from the agent's PATH; InstallHelm@1 puts a chosen version there
+apiKey skip: helm repo commands never contact the cluster
+caCert skip: helm repo commands never contact the cluster
+context skip: helm repo commands never contact the cluster
+host skip: helm repo commands never contact the cluster
+kubeconfig skip: helm repo commands never contact the cluster
+validateCerts skip: helm repo commands never contact the cluster

@@ -1,0 +1,121 @@
+# SPDX-License-Identifier: Apache-2.0
+id: b2e94c17-8a3d-4f60-a5c2-91d7e3f08b46
+name: KubeDrain
+version: 1.0.0
+friendlyName: Kubernetes node drain
+description: Drain, cordon or uncordon a Kubernetes node with kubectl, changing nothing when the node is that way already.
+category: Deploy
+minimumAgentVersion: 1.0.0
+demands: []
+inputs:
+  - name: name
+    type: string
+    label: Node name
+    required: true
+    helpMarkDown: The name of the node, as kubectl get nodes shows it.
+  - name: state
+    type: pickList
+    label: State
+    default: drain
+    options:
+      drain: Drain
+      cordon: Cordon
+      uncordon: Uncordon
+    helpMarkDown: Drain marks the node unschedulable and removes its pods; cordon only marks it unschedulable; uncordon makes it schedulable again. A drained node with no pods left to remove, or a node already cordoned or uncordoned, is left as it is.
+  - name: force
+    type: boolean
+    label: Remove pods without a controller
+    default: false
+    helpMarkDown: Drain only. True also removes pods that no ReplicaSet, Job, StatefulSet or other controller would create again.
+  - name: ignoreDaemonsets
+    type: boolean
+    label: Leave DaemonSet pods
+    default: false
+    helpMarkDown: Drain only. True leaves the pods of DaemonSets on the node; false fails the drain when the node has any.
+  - name: deleteEmptydirData
+    type: boolean
+    label: Remove pods with emptyDir data
+    default: false
+    helpMarkDown: Drain only. True also removes pods that use an emptyDir volume, whose data is lost.
+  - name: disableEviction
+    type: boolean
+    label: Delete instead of evict
+    default: false
+    helpMarkDown: Drain only. True deletes the pods directly, which skips PodDisruptionBudget checks.
+  - name: terminateGracePeriod
+    type: int
+    label: Grace period (seconds)
+    helpMarkDown: Drain only. Seconds each pod gets to stop; empty uses the pod's own grace period, 0 stops them at once.
+  - name: waitTimeout
+    type: int
+    label: Wait timeout (seconds)
+    helpMarkDown: Drain only. Give up when the pods are not gone after this many seconds. Empty or 0 waits as long as it takes.
+  - name: podSelectors
+    type: multiLine
+    label: Pod selectors
+    helpMarkDown: Drain only. Label selectors, one per line, such as app=web or env in (test,dev); only the pods matching all of them are removed.
+  - name: connection
+    type: connection:kubernetes
+    label: Kubernetes connection
+    helpMarkDown: The cluster, as a kubernetes service connection (its kubeconfig, or its URL and token). Leave empty to use kubeconfig, host, or kubectl's own default on the agent.
+  - name: kubeconfig
+    type: filePath
+    label: Kubeconfig file
+    helpMarkDown: A kubeconfig file on the agent, used where it is. Cannot go with connection or host.
+  - name: context
+    type: string
+    label: Context
+    helpMarkDown: The context of the kubeconfig to use; empty uses its current context.
+  - name: host
+    type: string
+    label: API server URL
+    helpMarkDown: The API server, such as https://10.0.0.1:6443, used with apiKey or a client certificate instead of a kubeconfig.
+  - name: apiKey
+    type: string
+    label: API token
+    helpMarkDown: A bearer token for host. Pass it from a secret variable; it is masked and goes only into a private temporary kubeconfig.
+  - name: caCert
+    type: filePath
+    label: CA certificate
+    helpMarkDown: The API server's CA certificate for host, as a PEM file on the agent or the PEM text.
+  - name: clientCert
+    type: filePath
+    label: Client certificate
+    helpMarkDown: A client certificate for host, as a PEM file on the agent or the PEM text. Needs clientKey.
+  - name: clientKey
+    type: filePath
+    label: Client key
+    helpMarkDown: The client certificate's private key, as a PEM file on the agent or the PEM text (masked). Needs clientCert.
+  - name: validateCerts
+    type: boolean
+    label: Check the server certificate
+    default: true
+    helpMarkDown: False skips the check of the API server's certificate.
+  - name: proxy
+    type: string
+    label: Proxy
+    helpMarkDown: An http, https or socks5 proxy URL for kubectl, such as http://proxy:3128.
+  - name: noProxy
+    type: string
+    label: No proxy
+    helpMarkDown: Hosts that bypass the proxy, comma-separated, such as localhost,10.0.0.0/8.
+  - name: impersonateUser
+    type: string
+    label: Act as user
+    helpMarkDown: A user name to act as, when the cluster lets your account impersonate it.
+  - name: impersonateGroups
+    type: multiLine
+    label: Act as groups
+    helpMarkDown: Groups to act as, one per line or comma-separated. Needs impersonateUser.
+  - name: checkOnly
+    type: boolean
+    label: Check only
+    default: false
+    helpMarkDown: Report what would change and change nothing.
+outputs:
+  - name: changed
+  - name: result
+execution:
+  process:
+    target: bin/task
+    platforms: [linux-x64, windows-x64]

@@ -1,0 +1,52 @@
+# SPDX-License-Identifier: Apache-2.0
+id: 96533c80-8e6b-47e2-913a-fc85880d0307
+name: KubeConfig
+version: 1.0.0
+friendlyName: Kubeconfig file
+description: Build or update a kubeconfig file from given clusters, users and contexts, writing it only when its content changes; on Linux it is made readable by its owner only, on Windows an existing file keeps its permissions and a new one gets its folder's.
+category: Deploy
+minimumAgentVersion: 1.0.0
+demands: []
+inputs:
+  - name: path
+    type: filePath
+    label: Kubeconfig file
+    required: true
+    helpMarkDown: The kubeconfig to start from, as an absolute path or one starting with ~, such as ~/.kube/config. A missing file starts empty. It is also where the result goes, unless dest is given.
+  - name: dest
+    type: filePath
+    label: Write to
+    helpMarkDown: Where to write the result, when not back to path. A missing folder is made, on Linux readable by the agent's user only.
+  - name: currentContext
+    type: string
+    label: Current context
+    helpMarkDown: The context kubectl uses by default. It must be one of the contexts of the result. Empty leaves it as it is, unless the contexts input removes that context; then it is cleared.
+  - name: preferences
+    type: multiLine
+    label: Preferences
+    helpMarkDown: 'The preferences of the kubeconfig, as a YAML mapping such as {colors: true}. They replace the ones in the file. Empty leaves them as they are.'
+  - name: clusters
+    type: multiLine
+    label: Clusters
+    helpMarkDown: 'A YAML list of clusters, each with name, behavior and cluster (server, certificate-authority, certificate-authority-data, insecure-skip-tls-verify, proxy-url, tls-server-name). behavior: merge (the default) lays the given keys over a cluster of that name, replace swaps it whole, keep adds it only when missing, remove deletes it.'
+  - name: users
+    type: multiLine
+    label: Users
+    helpMarkDown: 'A YAML list of users, each with name, behavior and user (token, client-certificate, client-certificate-data, client-key, client-key-data, username, password, exec, auth-provider). Pass it from a secret variable: tokens, passwords, keys and exec env values are masked. behavior as for clusters.'
+  - name: contexts
+    type: multiLine
+    label: Contexts
+    helpMarkDown: A YAML list of contexts, each with name, behavior and context (cluster, user, namespace). behavior as for clusters.
+  - name: checkOnly
+    type: boolean
+    label: Check only
+    default: false
+    helpMarkDown: Report what would change and write nothing.
+outputs:
+  - name: changed
+  - name: dest
+  - name: currentContext
+execution:
+  process:
+    target: bin/task
+    platforms: [linux-x64, windows-x64]

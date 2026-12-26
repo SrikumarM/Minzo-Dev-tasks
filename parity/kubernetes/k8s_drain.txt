@@ -1,0 +1,30 @@
+# SPDX-License-Identifier: Apache-2.0
+task: KubeDrain
+name
+state
+# deleteOptions is a dictionary in the module: each of its fields below is an input of its own.
+deleteOptions skip: its fields are inputs of their own (force, ignoreDaemonsets, deleteEmptydirData, disableEviction, terminateGracePeriod, waitTimeout)
+force
+ignoreDaemonsets
+deleteEmptydirData
+disableEviction
+terminateGracePeriod
+waitTimeout
+waitSleep skip: kubectl drain checks for the removed pods at its own interval and has no setting for it
+podSelectors
+kubeconfig
+context
+host
+apiKey
+caCert
+clientCert
+clientKey
+validateCerts
+proxy
+noProxy
+impersonateUser
+impersonateGroups
+username skip: basic auth to the API server was removed in Kubernetes 1.19; use apiKey, a client certificate or a connection
+password skip: basic auth to the API server was removed in Kubernetes 1.19; use apiKey, a client certificate or a connection
+persistConfig skip: the task never writes back to a kubeconfig; a built one is temporary
+proxyHeaders skip: kubectl cannot send extra headers to a proxy

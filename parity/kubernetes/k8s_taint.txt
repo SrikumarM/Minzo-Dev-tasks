@@ -1,0 +1,22 @@
+# SPDX-License-Identifier: Apache-2.0
+task: KubeTaint
+name
+taints
+state
+replace
+kubeconfig
+context
+host
+apiKey
+caCert
+clientCert
+clientKey
+validateCerts
+proxy
+noProxy
+impersonateUser
+impersonateGroups
+username skip: basic auth to the API server was removed in Kubernetes 1.19; use apiKey, a client certificate or a connection
+password skip: basic auth to the API server was removed in Kubernetes 1.19; use apiKey, a client certificate or a connection
+persistConfig skip: the task never writes back to a kubeconfig; a built one is temporary
+proxyHeaders skip: kubectl cannot send extra headers to a proxy

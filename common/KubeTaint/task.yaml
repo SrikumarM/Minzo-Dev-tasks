@@ -1,0 +1,98 @@
+# SPDX-License-Identifier: Apache-2.0
+id: 0158b5bb-ea1a-4cff-827f-c889ebd447c8
+name: KubeTaint
+version: 1.0.0
+friendlyName: Kubernetes node taints
+description: Add or remove taints on a Kubernetes node with kubectl, changing only the taints that differ.
+category: Deploy
+minimumAgentVersion: 1.0.0
+demands: []
+inputs:
+  - name: name
+    type: string
+    label: Node name
+    required: true
+    helpMarkDown: The name of the node, as kubectl get nodes shows it.
+  - name: taints
+    type: multiLine
+    label: Taints
+    required: true
+    helpMarkDown: One taint per line as key=value:Effect or key:Effect, such as dedicated=gpu:NoSchedule. Effect is NoSchedule, PreferNoSchedule or NoExecute and is needed when state is present. To remove, key alone matches every taint with that key; a value or effect given must match too.
+  - name: state
+    type: pickList
+    label: State
+    default: present
+    options:
+      present: Present
+      absent: Absent
+    helpMarkDown: Present adds the taints the node lacks; absent removes the matching taints. Other taints of the node are kept.
+  - name: replace
+    type: boolean
+    label: Replace values
+    default: false
+    helpMarkDown: When the node already has a taint with the same key and effect but another value, true changes its value; false fails the step and changes nothing.
+  - name: connection
+    type: connection:kubernetes
+    label: Kubernetes connection
+    helpMarkDown: The cluster, as a kubernetes service connection (its kubeconfig, or its URL and token). Leave empty to use kubeconfig, host, or kubectl's own default on the agent.
+  - name: kubeconfig
+    type: filePath
+    label: Kubeconfig file
+    helpMarkDown: A kubeconfig file on the agent, used where it is. Cannot go with connection or host.
+  - name: context
+    type: string
+    label: Context
+    helpMarkDown: The context of the kubeconfig to use; empty uses its current context.
+  - name: host
+    type: string
+    label: API server URL
+    helpMarkDown: The API server, such as https://10.0.0.1:6443, used with apiKey or a client certificate instead of a kubeconfig.
+  - name: apiKey
+    type: string
+    label: API token
+    helpMarkDown: A bearer token for host. Pass it from a secret variable; it is masked and goes only into a private temporary kubeconfig.
+  - name: caCert
+    type: filePath
+    label: CA certificate
+    helpMarkDown: The API server's CA certificate for host, as a PEM file on the agent or the PEM text.
+  - name: clientCert
+    type: filePath
+    label: Client certificate
+    helpMarkDown: A client certificate for host, as a PEM file on the agent or the PEM text. Needs clientKey.
+  - name: clientKey
+    type: filePath
+    label: Client key
+    helpMarkDown: The client certificate's private key, as a PEM file on the agent or the PEM text (masked). Needs clientCert.
+  - name: validateCerts
+    type: boolean
+    label: Check the server certificate
+    default: true
+    helpMarkDown: False skips the check of the API server's certificate.
+  - name: proxy
+    type: string
+    label: Proxy
+    helpMarkDown: An http, https or socks5 proxy URL for kubectl, such as http://proxy:3128.
+  - name: noProxy
+    type: string
+    label: No proxy
+    helpMarkDown: Hosts that bypass the proxy, comma-separated, such as localhost,10.0.0.0/8.
+  - name: impersonateUser
+    type: string
+    label: Act as user
+    helpMarkDown: A user name to act as, when the cluster lets your account impersonate it.
+  - name: impersonateGroups
+    type: multiLine
+    label: Act as groups
+    helpMarkDown: Groups to act as, one per line or comma-separated. Needs impersonateUser.
+  - name: checkOnly
+    type: boolean
+    label: Check only
+    default: false
+    helpMarkDown: Report what would change and change nothing.
+outputs:
+  - name: changed
+  - name: taints
+execution:
+  process:
+    target: bin/task
+    platforms: [linux-x64, windows-x64]

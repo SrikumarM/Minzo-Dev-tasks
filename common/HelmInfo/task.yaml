@@ -1,0 +1,69 @@
+# SPDX-License-Identifier: Apache-2.0
+id: 1ebdf26c-a37b-4ac8-a72c-69dbf2d04ebe
+name: HelmInfo
+version: 1.0.0
+friendlyName: Helm release info
+description: Read one helm release of a Kubernetes cluster, with its state, chart, values, notes, manifest and hooks; changes nothing. The json output holds the release's name, namespace, revision, updated, status, chart and app_version only; values, notes, manifest and hooks can hold passwords and Secrets, so they are only in the file resultFile in the job's temp folder (mode 0600 on Linux).
+category: Utility
+minimumAgentVersion: 1.0.0
+demands: []
+inputs:
+  - name: releaseName
+    type: string
+    label: Release name
+    required: true
+    helpMarkDown: The name of the release, as helm list shows it.
+  - name: releaseNamespace
+    type: string
+    label: Namespace
+    required: true
+    helpMarkDown: The namespace the release lives in.
+  - name: releaseState
+    type: multiLine
+    label: States to look in
+    helpMarkDown: Release states to find the release in, one per line or comma-separated - deployed, failed, pending, superseded, uninstalled (a release removed with its history kept), uninstalling, or all. Empty looks at deployed and failed releases, as helm list does.
+  - name: getAllValues
+    type: boolean
+    label: All values
+    default: false
+    helpMarkDown: True puts every value the release was rendered with in resultFile, the chart's defaults included; false only the values given at install or upgrade.
+  - name: connection
+    type: connection:kubernetes
+    label: Kubernetes connection
+    helpMarkDown: The cluster, as a kubernetes service connection (its kubeconfig, or its URL and token). Leave empty to use kubeconfig, host, or helm's own default on the agent.
+  - name: kubeconfig
+    type: filePath
+    label: Kubeconfig file
+    helpMarkDown: A kubeconfig file on the agent, used where it is. Cannot go with connection or host.
+  - name: context
+    type: string
+    label: Context
+    helpMarkDown: The context of the kubeconfig to use; empty uses its current context.
+  - name: host
+    type: string
+    label: API server URL
+    helpMarkDown: The API server, such as https://10.0.0.1:6443, used with apiKey instead of a kubeconfig.
+  - name: apiKey
+    type: string
+    label: API token
+    helpMarkDown: A bearer token for host. Pass it from a secret variable; it is masked and goes only into a private temporary kubeconfig.
+  - name: caCert
+    type: filePath
+    label: CA certificate
+    helpMarkDown: The API server's CA certificate for host, as a PEM file on the agent or the PEM text.
+  - name: validateCerts
+    type: boolean
+    label: Check the server certificate
+    default: true
+    helpMarkDown: False skips the check of the API server's certificate.
+outputs:
+  - name: changed
+  - name: exists
+  - name: status
+  - name: revision
+  - name: resultFile
+  - name: json
+execution:
+  process:
+    target: bin/task
+    platforms: [linux-x64, windows-x64]

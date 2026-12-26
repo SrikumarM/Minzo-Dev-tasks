@@ -1,0 +1,106 @@
+# SPDX-License-Identifier: Apache-2.0
+id: c8504a7d-b7fb-42eb-8ac2-78a4b8a088da
+name: HelmPull
+version: 1.0.0
+friendlyName: Helm chart pull
+description: Download a helm chart into a folder on the agent, as a .tgz or unpacked, unless that version is already there.
+category: Deploy
+minimumAgentVersion: 1.0.0
+demands: []
+inputs:
+  - name: chartRef
+    type: string
+    label: Chart
+    required: true
+    helpMarkDown: The chart - repo/chart for a repository helm knows, a chart name alone with repoUrl, oci://registry/path/chart, or the http(s) URL of a chart .tgz. Put no user name or password in a URL.
+  - name: chartVersion
+    type: string
+    label: Version
+    helpMarkDown: An exact version such as 1.2.3, or a range such as ^1.2 or >=1.0 <2.0. Empty takes the newest stable version. With an exact version a chart already in the destination is found without asking the repository; otherwise helm first looks up which version that is.
+  - name: chartDevel
+    type: boolean
+    label: Include pre-releases
+    default: false
+    helpMarkDown: True takes the newest version, also a pre-release such as 2.0.0-rc1. Cannot go with chartVersion.
+  - name: repoUrl
+    type: string
+    label: Repository URL
+    helpMarkDown: The http or https address of the chart repository, when chartRef is a chart name alone. It is used only for this step, not added to the agent user's repositories.
+  - name: repoUsername
+    type: string
+    label: User name
+    helpMarkDown: The user name for a repository (with repoUrl) or an oci:// registry that needs a login. Goes with repoPassword.
+  - name: repoPassword
+    type: string
+    label: Password
+    helpMarkDown: The password for repoUsername. Pass it from a secret variable; it is masked, never on a command line, and kept only in a private temporary file the step removes.
+  - name: passCredentials
+    type: boolean
+    label: Send the login to every host
+    default: false
+    helpMarkDown: True sends the user name and password also to another host the chart is downloaded from, not only to the repository's own host.
+  - name: skipTlsCertsCheck
+    type: boolean
+    label: Skip the certificate check
+    default: false
+    helpMarkDown: True does not check the TLS certificate of the repository or registry. Use only for a test server.
+  - name: plainHttp
+    type: boolean
+    label: Plain HTTP registry
+    default: false
+    helpMarkDown: True talks to an oci:// registry over plain HTTP instead of HTTPS. Needs helm 3.13 or later.
+  - name: chartCaCert
+    type: filePath
+    label: CA certificate
+    helpMarkDown: A PEM file on the agent with the CA certificate of the repository or registry server.
+  - name: chartSslCertFile
+    type: filePath
+    label: Client certificate
+    helpMarkDown: A PEM client certificate file on the agent, for a server that asks for one. Goes with chartSslKeyFile.
+  - name: chartSslKeyFile
+    type: filePath
+    label: Client key
+    helpMarkDown: The PEM private key file of chartSslCertFile.
+  - name: destination
+    type: filePath
+    label: Destination folder
+    required: true
+    helpMarkDown: The absolute folder path on the agent to put the chart in; it is made when missing.
+  - name: untarChart
+    type: boolean
+    label: Unpack
+    default: false
+    helpMarkDown: True unpacks the chart into a folder named after it in the destination, instead of keeping the .tgz. A folder there with another version of the chart is replaced only with force.
+  - name: verifyChart
+    type: boolean
+    label: Verify
+    default: false
+    helpMarkDown: True checks the chart's signature (its .prov file) before keeping it. A .tgz already in the destination is checked again; an unpacked folder cannot be.
+  - name: verifyChartKeyring
+    type: filePath
+    label: Keyring
+    helpMarkDown: A file of public keys to check the signature with; empty uses helm's default keyring.
+  - name: provenance
+    type: boolean
+    label: Keep the provenance file
+    default: false
+    helpMarkDown: True also downloads the chart's .prov file next to the .tgz, without checking it.
+  - name: force
+    type: boolean
+    label: Force
+    default: false
+    helpMarkDown: True downloads the chart even when that version is already there, and replaces an unpacked folder of the same chart.
+  - name: checkOnly
+    type: boolean
+    label: Check only
+    default: false
+    helpMarkDown: Report what would change and change nothing.
+outputs:
+  - name: changed
+  - name: chartName
+  - name: chartVersion
+  - name: chartPath
+execution:
+  process:
+    target: bin/task
+    platforms: [linux-x64, windows-x64]

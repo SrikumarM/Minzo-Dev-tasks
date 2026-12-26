@@ -1,0 +1,23 @@
+# SPDX-License-Identifier: Apache-2.0
+id: 36cc8435-7804-4b3a-8380-fb912395643b
+name: HelmPluginInfo
+version: 1.0.0
+friendlyName: Helm plugin info
+description: List the helm plugins installed for the agent's user, or one of them, with their versions; changes nothing.
+category: Utility
+minimumAgentVersion: 1.0.0
+demands: []
+inputs:
+  - name: pluginName
+    type: string
+    label: Plugin name
+    helpMarkDown: The name of one plugin, as helm plugin list shows it, such as diff. Empty lists every plugin.
+outputs:
+  - name: changed
+  - name: count
+  - name: resultFile
+  - name: json
+execution:
+  process:
+    target: bin/task
+    platforms: [linux-x64, windows-x64]
