@@ -8,6 +8,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strings"
 	"testing"
@@ -238,13 +239,13 @@ func TestEnvSecrets(t *testing.T) {
 		t.Errorf("value not masked:\n%s", log)
 	}
 	// Under 4 characters a value is not masked, as that would hide it all over the log; the output still hides it.
-	if strings.Contains(log, "setsecret]db\n") || !strings.Contains(log, `"DB_HOST=***"`) {
+	if strings.Contains(log, "setsecret]db\n") || !strings.Contains(log, `"DB_HOST=(hidden)"`) {
 		t.Errorf("short value db:\n%s", log)
 	}
 	if strings.Count(log, "s3cr3t") != 1 {
 		t.Errorf("the secret shows outside its mask line:\n%s", log)
 	}
-	if !strings.Contains(log, "env TOKEN=(hidden)") || !strings.Contains(log, `"TOKEN=***"`) {
+	if !strings.Contains(log, "env TOKEN=(hidden)") || !strings.Contains(log, `"TOKEN=(hidden)"`) {
 		t.Errorf("diff or output does not hide env:\n%s", log)
 	}
 	if got, _, _ = changes(t, d, m, false); got != "" {
@@ -428,15 +429,34 @@ func TestOptionSecrets(t *testing.T) {
 	if !strings.Contains(log, "##mz[task.setsecret]tok-12345") || strings.Contains(log, "##mz[task.setsecret]10m") {
 		t.Errorf("masking:\n%s", log)
 	}
+	// The CLI takes it on its command line only: the step warns, once, naming the input.
+	const onArgv = ": the value is on the docker command line, where other local users can see it in the process list"
+	if strings.Count(log, "type=warning]logOptions"+onArgv) != 1 || strings.Count(log, onArgv) != 1 {
+		t.Errorf("argv warning:\n%s", log)
+	}
 	d.ctrs["web"]["HostConfig"].(map[string]any)["LogConfig"] = map[string]any{"Type": "splunk",
 		"Config": map[string]any{"splunk-token": "tok-12345", "max-size": "10m"}}
 	_, log, _ = changes(t, d, in("LOGOPTIONS", "splunk-token=tok-67890", "DIFF", "true"), true)
-	if strings.Count(log, "tok-") != 1 || !strings.Contains(log, "logOptions splunk-token=(hidden)") {
-		t.Errorf("token shown:\n%s", log)
+	if strings.Count(log, "tok-") != 1 || !strings.Contains(log, "logOptions splunk-token=(hidden)") || strings.Contains(log, onArgv) {
+		t.Errorf("token shown, or a warning in checkOnly:\n%s", log)
 	}
 	_, log, _ = changes(t, d, in("LOGOPTIONS", "splunk-token=tok-12345"), false)
-	if !strings.Contains(log, `"splunk-token":"***"`) || strings.Count(log, "tok-12345") != 1 {
-		t.Errorf("output not redacted:\n%s", log)
+	if !strings.Contains(log, `"splunk-token":"(hidden)"`) || strings.Count(log, "tok-12345") != 1 || strings.Contains(log, onArgv) {
+		t.Errorf("output not redacted, or a warning with nothing run:\n%s", log)
+	}
+	// Mount and network driver options too; a plain option does not warn. (The fake refuses volume-opt.)
+	_, log, _ = try(t, d, in("NAME", "db", "MOUNTS", "- {type: volume, source: v, target: /m, volumeOptions: {o: 'password=pw1234'}}",
+		"NETWORKS", "- app\n- {name: back, driverOpts: {com.example.token: tk5678}}\n- {name: third, driverOpts: {mtu: '1400'}}"), false)
+	if strings.Count(log, "]mounts"+onArgv) != 1 || strings.Count(log, "]networks"+onArgv) != 1 || strings.Count(log, onArgv) != 2 {
+		t.Errorf("mount and network warnings:\n%s", log)
+	}
+	// A credential-like label too, masked; a plain one does not warn.
+	_, log, _ = try(t, d, in("NAME", "lb", "LABELS", "app=web\napi.token=tk2468"), false)
+	if strings.Count(log, "]labels"+onArgv) != 1 || strings.Count(log, onArgv) != 1 || !strings.Contains(log, "##mz[task.setsecret]tk2468") {
+		t.Errorf("label warning:\n%s", log)
+	}
+	if _, log, _ = try(t, d, in("NAME", "lc", "LABELS", "app=web"), false); strings.Contains(log, onArgv) {
+		t.Errorf("a plain label warns:\n%s", log)
 	}
 }
 
@@ -547,6 +567,48 @@ func TestYAMLErrorHidesTheText(t *testing.T) {
 	_, log, err := try(t, d, in("MOUNTS", `- {target: /m, volumeOptions: {o: "x"y,password=hunter2}}`), false)
 	if err == nil || !strings.Contains(err.Error(), "input mounts") || strings.Contains(err.Error()+log, "hunter2") {
 		t.Errorf("error %v\n%s", err, log)
+	}
+	// A command list that does not parse, as a quote inside a secret breaks it, names the line only.
+	for _, k := range []string{"COMMAND", "ENTRYPOINT"} {
+		_, log, err = try(t, d, in(k, `["sh", "-c", "mysql -p"hunter2 app"]`), false)
+		if err == nil || !strings.Contains(err.Error(), "input "+strings.ToLower(k)) || strings.Contains(err.Error()+log, "hunter2") {
+			t.Errorf("%s: error %v\n%s", k, err, log)
+		}
+	}
+}
+
+// The container output and the diff hide what can hold a credential: command arguments, the health check
+// and its output, and labels that look like one; plain values stay.
+func TestOutputAndDiffHideCredentials(t *testing.T) {
+	d := newDaemon()
+	m := in("COMMAND", `["redis-server", "--requirepass", "s3cr3t-cmd"]`, "LABELS", "app=web\ndb.token=s3cr3t-label\nsrc=https://u:s3cr3t-url@git.example.com",
+		"HEALTHCHECK", "{test: [CMD-SHELL, 'redis-cli --pass s3cr3t-hc ping'], retries: 3}", "DIFF", "true")
+	// The masking lines name the label values on purpose (the agent hides them from then on).
+	leaks := func(log string) bool {
+		return strings.Contains(regexp.MustCompile(`(?m)^##mz\[task\.setsecret\].*$`).ReplaceAllString(log, ""), "s3cr3t")
+	}
+	_, log, _ := changes(t, d, m, false)
+	if leaks(log) || !strings.Contains(log, "+labels app=web") || !strings.Contains(log, "+labels db.token=(hidden)") ||
+		!strings.Contains(log, "+command (hidden)") {
+		t.Errorf("first run:\n%s", log)
+	}
+	// The old values in the diff of a change, and of a removal, are hidden too.
+	for _, m2 := range []map[string]string{in("COMMAND", "redis-server", "LABELS", "app=web", "DIFF", "true"), {"NAME": "web", "STATE": "absent", "DIFF": "true",
+		"COMMAND": "x", "LABELS": "app=web", "HEALTHCHECK": "{test: [CMD, x]}"}} {
+		changes(t, d, m, false) // back to the values with credentials
+		st := d.ctrs["web"]["State"].(map[string]any)
+		st["Health"] = map[string]any{"Status": "healthy", "Log": []any{map[string]any{"ExitCode": 0, "Output": "s3cr3t-probe"}}}
+		d.ctrs["web"]["Path"], d.ctrs["web"]["Args"] = "redis-server", []any{"--requirepass", "s3cr3t-args"}
+		_, log, _ = changes(t, d, m, false)
+		if leaks(log) || !strings.Contains(log, `"Path":"redis-server"`) || !strings.Contains(log, `"Args":["(hidden)","(hidden)"`) ||
+			!strings.Contains(log, `"Cmd":["redis-server","(hidden)","(hidden)"`) || !strings.Contains(log, `"Output":"(hidden)"`) ||
+			!strings.Contains(log, `"Test":["CMD-SHELL","(hidden)"`) || !strings.Contains(log, `"app":"web"`) {
+			t.Errorf("output:\n%s", log)
+		}
+		_, log, _ = changes(t, d, m2, false)
+		if leaks(log) || !strings.Contains(log, "-command (hidden)") || !strings.Contains(log, "-labels db.token=(hidden)") {
+			t.Errorf("diff of %v:\n%s", m2, log)
+		}
 	}
 }
 

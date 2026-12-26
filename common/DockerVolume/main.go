@@ -55,11 +55,12 @@ func run(r *task.Run, exec docker.ExecFunc) error {
 	if err != nil {
 		return err
 	}
-	maskOpts(opts)
+	onArgv := maskOpts(opts)
 	labels, err := pairs("labels")
 	if err != nil {
 		return err
 	}
+	labelsOnArgv := maskOpts(labels)
 	recreate, err := task.Choice("recreate", "never", "options-changed", "always")
 	if err != nil {
 		return err
@@ -97,9 +98,19 @@ func run(r *task.Run, exec docker.ExecFunc) error {
 	}
 	for _, k := range slices.Sorted(maps.Keys(opts)) {
 		// shortcut: docker volume create takes driver options only as --opt, so a password in one is in the
-		// process list while the command runs (masked in the log, hidden in the diff and output); use a
-		// driver's credentials file option instead if that matters.
+		// process list while the command runs (masked in the log, hidden in the diff and output, warned of);
+		// use a driver's credentials file option instead if that matters.
 		create = append(create, "--opt="+k+"="+opts[k])
+	}
+	runCreate := func(what string) error {
+		if onArgv && !r.CheckOnly {
+			task.Warning("driverOptions: the value is on the docker command line, where other local users can see it in the process list")
+		}
+		if labelsOnArgv && !r.CheckOnly {
+			task.Warning("labels: the value is on the docker command line, where other local users can see it in the process list")
+		}
+		_, err := c.Run(r, what, cmdrun.Cmd{Argv: create})
+		return err
 	}
 	for _, k := range slices.Sorted(maps.Keys(labels)) {
 		create = append(create, "--label="+k+"="+labels[k])
@@ -117,7 +128,7 @@ func run(r *task.Run, exec docker.ExecFunc) error {
 	case state == "absent":
 	case !found:
 		after = describe(want)
-		_, err = c.Run(r, "create the volume "+name, cmdrun.Cmd{Argv: create})
+		err = runCreate("create the volume " + name)
 	default:
 		after = before
 		diffs := differences(cur, driver, opts, labels)
@@ -128,7 +139,7 @@ func run(r *task.Run, exec docker.ExecFunc) error {
 			}
 			after = describe(want)
 			if _, err = c.Run(r, "remove the volume "+name+" to recreate it ("+why+")", remove); err == nil {
-				_, err = c.Run(r, "create the volume "+name+" again", cmdrun.Cmd{Argv: create})
+				err = runCreate("create the volume " + name + " again")
 			}
 		} else if len(diffs) > 0 {
 			task.Warning(fmt.Sprintf("The volume %s differs (%s) but recreate is never, so it is left as it is", name, strings.Join(diffs, ", ")))
@@ -155,8 +166,10 @@ func run(r *task.Run, exec docker.ExecFunc) error {
 	return nil
 }
 
+var userinfo = regexp.MustCompile(`[A-Za-z][A-Za-z0-9+.-]*://[^/?#\s]*@`)
+
 // sensitive says whether a driver option looks like a credential (its key or value names a password, token,
-// secret, key or auth), as DockerContainer judges it.
+// secret, key or auth, or holds a URL with a user part), as DockerContainer judges it.
 func sensitive(k, v string) bool {
 	s := strings.ToLower(k + "=" + v)
 	for _, w := range []string{"pass", "secret", "token", "key", "cred", "auth"} {
@@ -164,16 +177,18 @@ func sensitive(k, v string) bool {
 			return true
 		}
 	}
-	return false
+	return userinfo.MatchString(s)
 }
 
 // maskOpts masks the credential-like option values in the step log: the whole value, and each part of a
-// comma list that names one, such as p in o=username=u,password=p.
-func maskOpts(m map[string]string) {
+// comma list that names one, such as p in o=username=u,password=p. It says whether there was one.
+func maskOpts(m map[string]string) bool {
+	found := false
 	for _, k := range slices.Sorted(maps.Keys(m)) {
 		if !sensitive(k, m[k]) {
 			continue
 		}
+		found = true
 		docker.Secret(m[k])
 		for _, part := range strings.Split(m[k], ",") {
 			if pk, pv, ok := strings.Cut(part, "="); ok && sensitive(pk, "") {
@@ -181,9 +196,10 @@ func maskOpts(m map[string]string) {
 			}
 		}
 	}
+	return found
 }
 
-// hidden is the option value as the diff and the output show it.
+// hidden is the option value or label as the diff and the output show it.
 func hidden(k, v string) string {
 	if sensitive(k, v) {
 		return "(hidden)"
@@ -191,18 +207,25 @@ func hidden(k, v string) string {
 	return v
 }
 
-// redact is the inspect JSON, compact, with the credential-like driver option values hidden.
+// redact is the inspect JSON, compact, with every driver option value and the credential-like label values
+// hidden: the output is readable by every later step, and a driver's credential can take any form.
 func redact(raw json.RawMessage) string {
 	var m map[string]json.RawMessage
 	if json.Unmarshal(raw, &m) != nil {
 		return ""
 	}
-	var opts map[string]string
+	var opts, labels map[string]string
 	if json.Unmarshal(m["Options"], &opts) == nil && opts != nil {
-		for k, v := range opts {
-			opts[k] = hidden(k, v)
+		for k := range opts {
+			opts[k] = "(hidden)"
 		}
 		m["Options"], _ = json.Marshal(opts)
+	}
+	if json.Unmarshal(m["Labels"], &labels) == nil && labels != nil {
+		for k, v := range labels {
+			labels[k] = hidden(k, v)
+		}
+		m["Labels"], _ = json.Marshal(labels)
 	}
 	b, err := json.Marshal(m)
 	if err != nil {
@@ -240,7 +263,7 @@ func describe(v volume) string {
 		s += "option " + k + "=" + hidden(k, v.Options[k]) + "\n"
 	}
 	for _, k := range slices.Sorted(maps.Keys(v.Labels)) {
-		s += "label " + k + "=" + v.Labels[k] + "\n"
+		s += "label " + k + "=" + hidden(k, v.Labels[k]) + "\n"
 	}
 	return s
 }

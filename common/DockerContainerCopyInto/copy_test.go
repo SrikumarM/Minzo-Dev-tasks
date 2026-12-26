@@ -14,6 +14,7 @@ import (
 	"runtime"
 	"strings"
 	"testing"
+	"time"
 
 	"minzo.dev/plugins/internal/cmdrun"
 	"minzo.dev/plugins/internal/docker"
@@ -242,6 +243,30 @@ func TestFollow(t *testing.T) {
 	if f := b.files["/etc/link"]; f.typ != tar.TypeReg || f.data != "x" {
 		t.Errorf("no follow: %+v", f)
 	}
+	// The container's user (app, 1000:1001) may have made the link: the file it points to keeps its owner,
+	// a new one is root's, and only ownerId and groupId give it to someone else.
+	b.user = "app"
+	b.files["/usr/bin/entry.sh"] = file{typ: tar.TypeReg, data: "#!/bin/sh", mode: 0o755}
+	b.files["/usr/bin"] = file{typ: tar.TypeDir, mode: 0o755}
+	b.files["/etc/app.conf"] = file{typ: tar.TypeSymlink, link: "/usr/bin/entry.sh"}
+	b.files["/etc/new.conf"] = file{typ: tar.TypeSymlink, link: "/usr/bin/new.sh"}
+	for _, tc := range []struct {
+		in       map[string]string
+		path     string
+		uid, gid int
+	}{
+		{map[string]string{"CONTAINERPATH": "/etc/app.conf", "MODE": "0755"}, "/usr/bin/entry.sh", 0, 0},
+		{map[string]string{"CONTAINERPATH": "/etc/new.conf"}, "/usr/bin/new.sh", 0, 0},
+		{map[string]string{"CONTAINERPATH": "/etc/app.conf", "MODE": "0755", "OWNERID": "7", "GROUPID": "8"}, "/usr/bin/entry.sh", 7, 8},
+		{map[string]string{"CONTAINERPATH": "/data/plain"}, "/data/plain", 1000, 1001},
+	} {
+		tc.in["CONTAINER"], tc.in["CONTENT"], tc.in["FOLLOW"] = "web", "pwned", "true"
+		b.f.Changes = nil
+		twice(t, b, tc.in)
+		if f := b.files[tc.path]; f.data != "pwned" || f.uid != tc.uid || f.gid != tc.gid {
+			t.Errorf("%v: %s is %+v, want owner %d:%d", tc.in, tc.path, f, tc.uid, tc.gid)
+		}
+	}
 	b.files["/etc/loop"] = file{typ: tar.TypeSymlink, link: "/etc/loop"}
 	if _, _, err := try(t, b, map[string]string{"CONTAINER": "web", "CONTENT": "x", "CONTAINERPATH": "/etc/loop", "FOLLOW": "true"}, false); err == nil || !strings.Contains(err.Error(), "symbolic links") {
 		t.Errorf("loop: %v", err)
@@ -265,17 +290,76 @@ func TestForce(t *testing.T) {
 	}
 }
 
+// The content is compared from the one docker cp stream: no second copy, no local file.
 func TestBigFile(t *testing.T) {
 	b := newBox()
-	b.limit = 4096 // the stream is cut, so the content is compared through a local copy
 	big := strings.Repeat("0123456789", 1000)
 	twice(t, b, map[string]string{"CONTAINER": "web", "CONTENT": big, "CONTAINERPATH": "/data/big"})
-	if !strings.Contains(strings.Join(b.f.Calls, "|"), "cp -- web:/data/big "+os.Getenv("MZ_TEMP")) {
-		t.Errorf("no copy out: %q", b.f.Calls)
+	for _, c := range b.f.Calls {
+		if strings.HasPrefix(c, "cp -- web:") && !strings.HasSuffix(c, " -") {
+			t.Errorf("a copy out to a file: %q", c)
+		}
 	}
 	b.files["/data/big"] = file{typ: tar.TypeReg, data: big[:9999] + "X", mode: 0o644}
 	b.f.Changes = nil
 	twice(t, b, map[string]string{"CONTAINER": "web", "CONTENT": big, "CONTAINERPATH": "/data/big"})
+	// A stream cut short (the content cannot be compared) writes the file.
+	b.limit = 4096
+	if r, _, err := try(t, b, map[string]string{"CONTAINER": "web", "CONTENT": big, "CONTAINERPATH": "/data/big"}, false); err != nil || !r.Changed {
+		t.Errorf("cut stream: %v %v", err, r.Changed)
+	}
+}
+
+// With the real CLI the stream is read only as far as it is worth: a container that makes its file endless
+// (here a fake docker that sends zeros for ever) cannot keep the step reading or fill the agent's disk.
+func TestStreamStopsEarly(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("the fake docker is a shell script")
+	}
+	dir := t.TempDir()
+	stream := func(size int64, data string) string {
+		var b bytes.Buffer
+		tw := tar.NewWriter(&b)
+		tw.WriteHeader(&tar.Header{Name: "f", Typeflag: tar.TypeReg, Size: size, Mode: 0o644})
+		tw.Write([]byte(data))
+		tw.Flush()
+		p := filepath.Join(dir, "stream")
+		if err := os.WriteFile(p, b.Bytes(), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		return p
+	}
+	script := "#!/bin/sh\ncase \"$*\" in\n*'cp -- - web:'*) cat >/dev/null ;;\n*'cp -- web:'*) cat \"$MZ_STREAM\"; exec cat /dev/zero ;;\n" +
+		"*'container inspect'*) echo '[{\"Config\":{\"User\":\"\"},\"State\":{\"Running\":true}}]' ;;\n*) echo \"unknown $*\" >&2; exit 1 ;;\nesac\n"
+	if err := os.WriteFile(filepath.Join(dir, "docker"), []byte(script), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", dir+string(os.PathListSeparator)+os.Getenv("PATH"))
+	in := map[string]string{"CONTAINER": "web", "CONTENT": "abc", "CONTAINERPATH": "/data/f"}
+	for _, tc := range []struct {
+		size    int64
+		data    string
+		changed bool
+	}{{1 << 40, "", true}, {3, "abc", false}, {3, "abd", true}} {
+		t.Setenv("MZ_STREAM", stream(tc.size, tc.data))
+		for _, k := range allInputs {
+			t.Setenv("INPUT_"+k, in[k])
+		}
+		t.Setenv("MZ_TEMP", t.TempDir())
+		t.Setenv("DOCKER_HOST", "")
+		task.Out = io.Discard
+		done := make(chan error, 1)
+		r := &task.Run{}
+		go func() { done <- run(r, nil) }()
+		select {
+		case err := <-done:
+			if err != nil || r.Changed != tc.changed {
+				t.Errorf("size %d %q: %v changed %v", tc.size, tc.data, err, r.Changed)
+			}
+		case <-time.After(20 * time.Second):
+			t.Fatalf("size %d: the stream was read to its end", tc.size)
+		}
+	}
 }
 
 func TestCheckOnlyAndDiff(t *testing.T) {

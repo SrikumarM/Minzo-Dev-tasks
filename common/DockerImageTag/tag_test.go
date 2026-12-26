@@ -178,7 +178,7 @@ func TestOutputsAndDiff(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, want := range []string{"-web:1 " + other.ID, "+web:1 " + app.ID, "-web:2 absent", "+web:2 " + app.ID,
-		"variable=taggedImages;isOutput=true]web:1,web:2\n", `variable=json;isOutput=true]{"image":{"Id":"` + app.ID} {
+		"variable=taggedImages;isOutput=true]web:1,web:2\n", `variable=json;isOutput=true]{"image":{`, `"Id":"` + app.ID} {
 		if !strings.Contains(log, want) {
 			t.Errorf("missing %q:\n%s", want, log)
 		}

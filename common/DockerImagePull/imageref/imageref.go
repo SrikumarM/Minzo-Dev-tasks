@@ -5,6 +5,7 @@
 package imageref
 
 import (
+	"bytes"
 	"encoding/json"
 	"fmt"
 	"net/url"
@@ -15,6 +16,7 @@ import (
 )
 
 var (
+	userinfoRe  = regexp.MustCompile(`[A-Za-z][A-Za-z0-9+.-]*://[^/?#\s]*@`)
 	idRe        = regexp.MustCompile(`^sha256:[a-f0-9]{64}$`)
 	tagRe       = regexp.MustCompile(`^[A-Za-z0-9_][A-Za-z0-9_.-]{0,127}$`)
 	pathRe      = regexp.MustCompile(`^[a-z0-9]+(?:(?:[._]|__|-+)[a-z0-9]+)*$`)
@@ -183,7 +185,8 @@ func Matches(p string, img Image) bool {
 	return len(parts) < 3 || parts[2] == strings.ToLower(img.Variant)
 }
 
-// Inspect reads one image: its fields, its inspect JSON as it is, and whether it exists.
+// Inspect reads one image: its fields, its inspect JSON with what can hold a credential hidden (see
+// Redact), and whether it exists.
 func Inspect(c *docker.Client, ref string) (Image, json.RawMessage, bool, error) {
 	var img Image
 	raw, found, err := docker.Inspect[json.RawMessage](c, "image", ref)
@@ -193,5 +196,72 @@ func Inspect(c *docker.Client, ref string) (Image, json.RawMessage, bool, error)
 	if err := json.Unmarshal(raw, &img); err != nil || img.ID == "" {
 		return img, nil, false, fmt.Errorf("read the image %s: no image ID in docker image inspect", ref)
 	}
+	if raw, err = Redact(raw); err != nil {
+		return img, nil, false, fmt.Errorf("read the image %s: %w", ref, err)
+	}
 	return img, raw, true, nil
+}
+
+// Redact hides what image inspect JSON can hold a credential in, as the outputs are readable by every
+// later step: each env value, every command word after the program (the first Entrypoint word, or the
+// first Cmd word when there is no Entrypoint), the health-check test after its first word, and label values
+// that look like a credential. It covers Config and ContainerConfig.
+func Redact(raw json.RawMessage) (json.RawMessage, error) {
+	var m map[string]any
+	d := json.NewDecoder(bytes.NewReader(raw))
+	d.UseNumber()
+	if err := d.Decode(&m); err != nil {
+		return nil, fmt.Errorf("decode docker image inspect: %w", err)
+	}
+	for _, k := range []string{"Config", "ContainerConfig"} {
+		cfg, _ := m[k].(map[string]any)
+		if cfg == nil {
+			continue
+		}
+		if env, ok := cfg["Env"].([]any); ok {
+			for i, e := range env {
+				name, _, _ := strings.Cut(fmt.Sprint(e), "=")
+				env[i] = name + "=(hidden)"
+			}
+		}
+		ep, _ := cfg["Entrypoint"].([]any)
+		hideAfter(ep, 1)
+		cmd, _ := cfg["Cmd"].([]any)
+		if len(ep) > 0 {
+			hideAfter(cmd, 0) // the arguments of the entrypoint
+		} else {
+			hideAfter(cmd, 1)
+		}
+		if hc, ok := cfg["Healthcheck"].(map[string]any); ok {
+			t, _ := hc["Test"].([]any)
+			hideAfter(t, 1)
+		}
+		if labels, ok := cfg["Labels"].(map[string]any); ok {
+			for lk, lv := range labels {
+				if sensitive(lk, fmt.Sprint(lv)) {
+					labels[lk] = "(hidden)"
+				}
+			}
+		}
+	}
+	return json.Marshal(m)
+}
+
+// hideAfter replaces every element of l from index n on with (hidden).
+func hideAfter(l []any, n int) {
+	for i := n; i < len(l); i++ {
+		l[i] = "(hidden)"
+	}
+}
+
+// sensitive says whether a key=value looks like a credential: it names a password, token, secret, key,
+// credential or auth, or holds a URL with a user part.
+func sensitive(k, v string) bool {
+	s := strings.ToLower(k + "=" + v)
+	for _, w := range []string{"pass", "secret", "token", "key", "cred", "auth"} {
+		if strings.Contains(s, w) {
+			return true
+		}
+	}
+	return userinfoRe.MatchString(s)
 }

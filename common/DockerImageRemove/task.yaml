@@ -45,7 +45,7 @@ inputs:
   - name: caPath
     type: filePath
     label: CA certificate
-    helpMarkDown: The CA certificate that signed the daemon's certificate, as a PEM file on the agent or the PEM text itself.
+    helpMarkDown: The CA certificate that signed the daemon's certificate, as a PEM file on the agent or the PEM text itself. It is used to check the daemon only when validateCerts is true.
   - name: clientCert
     type: filePath
     label: Client certificate

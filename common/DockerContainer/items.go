@@ -197,11 +197,15 @@ func (it *item) differs(st *view, mode string) bool {
 	return false
 }
 
-// describe writes the item's value as lines for the diff; values of a hidden item are not shown.
+// describe writes the item's value as lines for the diff; values of a hidden item are not shown, nor any
+// value that looks like a credential: a command or entrypoint with such a word, a label, an option.
 func (it *item) describe(v any) string {
 	var b strings.Builder
 	switch x := v.(type) {
 	case string:
+		if it.hidden || sensitive("", x) {
+			x = "(hidden)"
+		}
 		fmt.Fprintf(&b, "%s %s\n", it.key, x)
 	case []string:
 		for _, s := range slices.Sorted(slices.Values(x)) {
@@ -213,7 +217,7 @@ func (it *item) describe(v any) string {
 	case map[string]string:
 		for _, k := range slices.Sorted(maps.Keys(x)) {
 			val := x[k]
-			if it.hidden || it.key != "labels" && sensitive(k, val) {
+			if it.hidden || sensitive(k, val) {
 				val = "(hidden)"
 			}
 			fmt.Fprintf(&b, "%s %s=%s\n", it.key, k, val)

@@ -9,6 +9,7 @@ import (
 	"os"
 	"regexp"
 	"strings"
+	"unicode/utf8"
 
 	"minzo.dev/plugins/internal/cmdrun"
 	"minzo.dev/plugins/internal/docker"
@@ -172,6 +173,8 @@ func envLines() (string, error) {
 			return "", fmt.Errorf("the input env line %d needs the form NAME=value, with a name of letters, digits and _", n+1)
 		case strings.ContainsFunc(v, func(r rune) bool { return r == '\r' || r == 0 }):
 			return "", fmt.Errorf("the input env line %d (%s): the value holds a control character", n+1, k)
+		case !utf8.ValidString(v):
+			return "", fmt.Errorf("the input env line %d (%s): the value is not valid UTF-8", n+1, k)
 		case seen[k]:
 			return "", fmt.Errorf("the input env gives %s twice", k)
 		}

@@ -150,7 +150,8 @@ func (d *daemon) reply(args []string) (cmdrun.Result, error) {
 			var b []byte
 			if sub == "ps" {
 				b, _ = json.Marshal(map[string]any{"ID": c.id, "Name": n, "Service": c.service, "State": c.state, "Project": d.project, "Image": "nginx:latest",
-					"Networks": d.project + "_default", "Mounts": d.mounts(c.service)})
+					"Networks": d.project + "_default", "Mounts": d.mounts(c.service), "Command": `"redis-server --requirepass Zq9a"`,
+					"Labels": "com.docker.compose.project=" + d.project + ",db.password=Zq9b,Zq9d,src=https://u:Zq9c,Zq9e@git.example.com"})
 			} else {
 				b, _ = json.Marshal(map[string]any{"ContainerName": n, "Repository": "nginx", "Tag": "latest", "ID": "sha256:abc"})
 			}
@@ -546,6 +547,11 @@ func TestOutputs(t *testing.T) {
 		t.Fatal(err)
 	}
 	if got := output(log, "containers"); !strings.Contains(got, `"Name":"proj-db-1"`) || !strings.HasPrefix(got, "[{") {
+		t.Errorf("containers %s", got)
+	}
+	// The command after the program and credential-like labels are hidden.
+	if got := output(log, "containers"); strings.Contains(log, "Zq9") || !strings.Contains(got, `"Command":"redis-server (hidden)"`) ||
+		!strings.Contains(got, `"Labels":"com.docker.compose.project=proj,db.password=(hidden),src=(hidden)"`) {
 		t.Errorf("containers %s", got)
 	}
 	if got := output(log, "images"); !strings.Contains(got, `"Repository":"nginx"`) {

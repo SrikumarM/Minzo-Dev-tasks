@@ -100,6 +100,7 @@ func try(t *testing.T, d *daemon, in map[string]string, checkOnly bool) (*task.R
 	}
 	t.Setenv("MZ_TEMP", t.TempDir())
 	t.Setenv("DOCKER_HOST", in["DOCKER_HOST"])
+	t.Setenv("DOCKER_TLS_VERIFY", in["DOCKER_TLS_VERIFY"])
 	t.Setenv("DOCKER_CERT_PATH", "")
 	t.Setenv("DOCKER_CONFIG", "/home/agent/.docker")
 	var out bytes.Buffer
@@ -157,7 +158,7 @@ func TestRun(t *testing.T) {
 				return
 			}
 			want := d.local[strings.TrimPrefix(d.f.Calls[0], "image inspect -- ")].ID
-			if !strings.Contains(log, "variable=imageId;isOutput=true]"+want+"\n") || !strings.Contains(log, `variable=json;isOutput=true]{"image":{"Id":"`+want) {
+			if !strings.Contains(log, "variable=imageId;isOutput=true]"+want+"\n") || !strings.Contains(log, `variable=json;isOutput=true]{"image":{`) || !strings.Contains(log, `"Id":"`+want) {
 				t.Errorf("outputs missing %s:\n%s", want, log)
 			}
 			// A second run changes nothing (a pull=always run pulls again but reports no change).
@@ -214,6 +215,15 @@ func TestRegistrySignIn(t *testing.T) {
 	}
 	if strings.Contains(strings.Join(d.f.Calls, "|"), "context inspect") || strings.Contains(strings.Join(d.env, " "), "DOCKER_HOST=") {
 		t.Errorf("dockerHost given but the context was read: %q %q", d.f.Calls, d.env)
+	}
+
+	// A network daemon gets the sign-in only over TLS, or on loopback (TestInvalid has the refusals).
+	for _, in := range []map[string]string{with(conn, "DOCKERHOST", "tcp://127.0.0.1:2375"), with(conn, "DOCKERHOST", "tcp://localhost:2375"),
+		with(conn, "DOCKERHOST", "tcp://10.0.0.5:2376", "TLS", "true"), with(conn, "DOCKER_HOST", "tcp://10.0.0.5:2376", "DOCKER_TLS_VERIFY", "1")} {
+		d = newDaemon(nil, map[string]imageref.Image{"registry.example.com/team/app:1.0": amd})
+		if _, _, err := try(t, d, in, false); err != nil || len(d.logins) != 1 {
+			t.Errorf("%v: %v, logins %q", in, err, d.logins)
+		}
 	}
 
 	// checkOnly and not_present with the image present: no sign-in at all.

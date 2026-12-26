@@ -5,6 +5,9 @@ package imageref
 import (
 	"strings"
 	"testing"
+
+	"minzo.dev/plugins/internal/cmdrun"
+	"minzo.dev/plugins/internal/docker"
 )
 
 func TestFull(t *testing.T) {
@@ -76,5 +79,51 @@ func TestServerHostAndPlatform(t *testing.T) {
 	}
 	if Normal("docker.io/library/alpine:3") != "alpine:3" || Normal("r.example.com/a:1") != "r.example.com/a:1" {
 		t.Error("Normal")
+	}
+}
+
+// The outputs carry image inspect JSON: env values, command arguments, the health-check command and
+// credential-like labels are hidden; programs, label keys and plain labels stay.
+func TestRedact(t *testing.T) {
+	raw := `{"Id":"sha256:1","Size":12345678901,"Config":{"Env":["PATH=/bin","DB_PASSWORD=Zq9a"],"Entrypoint":["/run.sh","--token=Zq9b"],` +
+		`"Cmd":["serve","Zq9c"],"Healthcheck":{"Test":["CMD-SHELL","curl -u u:Zq9d http://x"]},` +
+		`"Labels":{"app":"web","db.password":"Zq9e","repo":"https://u:Zq9f@git.example.com/x","tag":"ok"}},` +
+		`"ContainerConfig":{"Env":["K=Zq9g"],"Entrypoint":null,"Cmd":["/bin/sh","-c","echo Zq9h"]}}`
+	out, err := Redact([]byte(raw))
+	if err != nil {
+		t.Fatal(err)
+	}
+	s := string(out)
+	if strings.Contains(s, "Zq9") {
+		t.Errorf("a credential is left: %s", s)
+	}
+	for _, want := range []string{`"PATH=(hidden)"`, `"Entrypoint":["/run.sh","(hidden)"]`, `"Cmd":["(hidden)","(hidden)"]`,
+		`"Test":["CMD-SHELL","(hidden)"]`, `"app":"web"`, `"tag":"ok"`, `"Cmd":["/bin/sh","(hidden)","(hidden)"]`, `"Entrypoint":null`, `12345678901`} {
+		if !strings.Contains(s, want) {
+			t.Errorf("missing %s in %s", want, s)
+		}
+	}
+	if _, err := Redact([]byte("[")); err == nil {
+		t.Error("bad JSON passed")
+	}
+}
+
+// Every DockerImage* task outputs the raw JSON Inspect gives, so Inspect itself hides the env values.
+func TestInspectRedacts(t *testing.T) {
+	for _, k := range []string{"DOCKERHOST", "TLS", "VALIDATECERTS", "CAPATH", "CLIENTCERT", "CLIENTKEY", "APIVERSION", "TIMEOUT", "DEBUG"} {
+		t.Setenv("INPUT_"+k, "")
+	}
+	t.Setenv("DOCKER_HOST", "")
+	f := docker.Fake{Reply: func([]string) (cmdrun.Result, error) {
+		return cmdrun.Result{Stdout: `[{"Id":"sha256:1","Config":{"Env":["API_TOKEN=Zq9x"]}}]`}, nil
+	}}
+	c, err := docker.Open(f.Exec)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer c.Close()
+	img, raw, found, err := Inspect(c, "app:1")
+	if err != nil || !found || img.ID != "sha256:1" || strings.Contains(string(raw), "Zq9x") || !strings.Contains(string(raw), "API_TOKEN=(hidden)") {
+		t.Errorf("Inspect = %v %s %v %v", img, raw, found, err)
 	}
 }

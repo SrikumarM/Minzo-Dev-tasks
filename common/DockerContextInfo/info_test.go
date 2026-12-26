@@ -131,11 +131,14 @@ func TestErrors(t *testing.T) {
 	}
 }
 
-// A password in a context's host URL never reaches the outputs; a host without one is kept as it is.
+// The user part and query of a context's host URL never reach the outputs; a host without them is kept as it is.
 func TestHostPasswordHidden(t *testing.T) {
 	for host, want := range map[string]string{
-		"tcp://u:S3cretPw@10.0.0.7:2376": "tcp://u:xxxxx@10.0.0.7:2376",
-		"ssh://u@10.0.0.7":               "ssh://u@10.0.0.7",
+		"tcp://u:S3cretPw@10.0.0.7:2376": "tcp://10.0.0.7:2376",
+		"ssh://u@10.0.0.7":               "ssh://10.0.0.7",
+		"tcp://10.0.0.7:2376?token=Zq9":  "tcp://10.0.0.7:2376",
+		"tcp://10.0.0.7:2376":            "tcp://10.0.0.7:2376",
+		"unix:///var/run/docker.sock":    "unix:///var/run/docker.sock",
 		"tcp://u:p#ss@10.0.0.7:2376":     "(hidden)",
 		"tcp://u:1#ss@10.0.0.7:2376":     "(hidden)",
 		"npipe:////./pipe/docker_engine": "npipe:////./pipe/docker_engine",

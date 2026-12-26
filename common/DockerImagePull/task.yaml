@@ -33,7 +33,7 @@ inputs:
   - name: registry
     type: connection:registry
     label: Registry connection
-    helpMarkDown: A registry connection to sign in with before the pull. The image name must be on that registry (Docker Hub for a name without a host). The sign-in goes to a private docker config folder that is removed after the step, never to the agent user's own. With it and no dockerHost, the agent user's current docker context is read once and its host is used; a tcp:// context host is refused, as its TLS files cannot be used. Set dockerHost and the TLS inputs instead.
+    helpMarkDown: A registry connection to sign in with before the pull. The image name must be on that registry (Docker Hub for a name without a host). The sign-in goes to a private docker config folder that is removed after the step, never to the agent user's own. With it and no dockerHost, the agent user's current docker context is read once and its host is used; a tcp:// context host is refused, as its TLS files cannot be used. Set dockerHost and the TLS inputs instead. A tcp:// daemon (dockerHost or DOCKER_HOST) that is not a loopback host needs tls or validateCerts (or the TLS files, or DOCKER_TLS_VERIFY), as the password goes to the daemon.
   - name: dockerHost
     type: string
     label: Docker host
@@ -51,7 +51,7 @@ inputs:
   - name: caPath
     type: filePath
     label: CA certificate
-    helpMarkDown: The CA certificate that signed the daemon's certificate, as a PEM file on the agent or the PEM text itself.
+    helpMarkDown: The CA certificate that signed the daemon's certificate, as a PEM file on the agent or the PEM text itself. It is used to check the daemon only when validateCerts is true.
   - name: clientCert
     type: filePath
     label: Client certificate

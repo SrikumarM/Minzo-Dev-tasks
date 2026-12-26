@@ -28,11 +28,11 @@ inputs:
   - name: driverOptions
     type: multiLine
     label: Driver options
-    helpMarkDown: One key=value per line, passed to the driver, such as type=nfs or o=addr=10.0.0.1,rw. Only the keys given are compared with an existing volume. An option whose key or value names a password, token, secret, key or auth (such as o=username=u,password=p for CIFS) is masked in the log and shown as (hidden) in the diff and the volume output. It still reaches the docker command line, which other users of the agent's machine can see while it runs, and docker volume inspect; prefer a credentials file option where the driver has one.
+    helpMarkDown: One key=value per line, passed to the driver, such as type=nfs or o=addr=10.0.0.1,rw. Only the keys given are compared with an existing volume. An option whose key or value names a password, token, secret, key or auth or holds a URL with a user part (such as o=username=u,password=p for CIFS) is masked in the log and shown as (hidden) in the diff; the volume output shows every option value as (hidden). It still reaches the docker command line, where other local users can see it in the process list (the step warns of it), and docker volume inspect; prefer a credentials file option where the driver has one.
   - name: labels
     type: multiLine
     label: Labels
-    helpMarkDown: One key=value per line. Only the keys given are compared with an existing volume.
+    helpMarkDown: One key=value per line. Only the keys given are compared with an existing volume. A label that looks like a credential, as for driverOptions, is masked in the log and shown as (hidden) in the diff and the volume output, but it reaches the docker command line, where other local users can see it in the process list (the step warns of it).
   - name: recreate
     type: pickList
     label: Recreate
@@ -59,7 +59,7 @@ inputs:
   - name: caPath
     type: filePath
     label: CA certificate
-    helpMarkDown: The CA certificate that signed the daemon's certificate, as a PEM file on the agent or the PEM text itself. Also used with plain tls, as the docker CLI reads a CA file even when it does not check the daemon.
+    helpMarkDown: The CA certificate that signed the daemon's certificate, as a PEM file on the agent or the PEM text itself. It is used to check the daemon only when validateCerts is true (the docker CLI reads it with plain tls too, without checking anything).
   - name: clientCert
     type: filePath
     label: Client certificate

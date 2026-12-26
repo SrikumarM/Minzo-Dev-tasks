@@ -217,7 +217,7 @@ func TestRun(t *testing.T) {
 				}
 				return
 			}
-			if !strings.Contains(log, `variable=json;isOutput=true]{"imageNames":`) || !strings.Contains(log, `"images":[{"Id":"sha256:`) {
+			if !strings.Contains(log, `variable=json;isOutput=true]{"imageNames":`) || !strings.Contains(log, `"images":[{`) || !strings.Contains(log, `"Id":"sha256:`) {
 				t.Errorf("json output:\n%s", log)
 			}
 			d.f.Changes = nil
@@ -262,9 +262,9 @@ func TestNameOnOtherImage(t *testing.T) {
 
 func TestReadArchive(t *testing.T) {
 	p := filepath.Join(t.TempDir(), "a.tar")
-	writeTar(t, p, true, []entry{{Config: "abc.json", RepoTags: []string{"docker.io/library/app:1"}}, {Config: "def.json"}}, "app:1=sha256:123")
+	writeTar(t, p, true, []entry{{Config: "abc.json", RepoTags: []string{"docker.io/library/app:1"}}, {Config: id("f")[7:] + ".json"}}, "app:1=sha256:123")
 	a, err := readArchive(p)
-	if err != nil || a.names["app:1"] != (digests{"sha256:abc", "sha256:123"}) || len(a.unnamed) != 1 || a.unnamed[0] != (digests{"sha256:def", ""}) || a.entries != 2 {
+	if err != nil || a.names["app:1"] != (digests{"sha256:abc", "sha256:123"}) || len(a.unnamed) != 1 || a.unnamed[0] != (digests{id("f"), ""}) || a.entries != 2 {
 		t.Errorf("%+v %v", a, err)
 	}
 	// an image without a name: its manifest digest comes from the manifest blob that names its config
@@ -323,6 +323,37 @@ func TestReadArchiveBounds(t *testing.T) {
 	a, err := readArchive(p)
 	if err != nil || len(a.unnamed) != 1 || a.unnamed[0] != (digests{id("d"), ""}) || a.names["app:1"] != (digests{"sha256:x", ""}) {
 		t.Errorf("%+v %v", a, err)
+	}
+}
+
+// A name in the archive that is not an image name (it would reach imageNames, which a later step may paste
+// into a script) refuses the step before docker runs, also in checkOnly; so does an unnamed image's config
+// that is not a digest, and a name the CLI reports.
+func TestBadNamesRefused(t *testing.T) {
+	p := filepath.Join(t.TempDir(), "images.tar")
+	evil := "A no such image;$(echo INJECTED)"
+	for _, tc := range []struct {
+		m     []entry
+		index []string
+	}{
+		{[]entry{{Config: id("a")[7:] + ".json", RepoTags: []string{"app:1", evil}}}, nil},
+		{[]entry{{Config: "x;echo INJECTED.json"}}, nil},
+		{[]entry{{Config: id("a")[7:] + ".json", RepoTags: []string{"app:1"}}}, []string{evil + "=" + id("c")}},
+	} {
+		writeTar(t, p, false, tc.m, tc.index...)
+		for _, checkOnly := range []bool{true, false} {
+			d := newDaemon(nil, nil)
+			r, log, err := try(t, d, map[string]string{"PATH": p}, checkOnly)
+			if err == nil || !strings.Contains(err.Error(), "not an image name") || len(d.f.Calls) != 0 || r.Changed || strings.Contains(log, "INJECTED") {
+				t.Errorf("%v checkOnly %v: %v, calls %q\n%s", tc, checkOnly, err, d.f.Calls, log)
+			}
+		}
+	}
+	// The CLI's own report of a name is checked too (the archive cannot be listed, so its lines are read).
+	os.WriteFile(p, []byte("not a tar"), 0o644)
+	d := newDaemon(nil, map[string][]entry{p: {{Config: id("a"), RepoTags: []string{evil}}}})
+	if _, _, err := try(t, d, map[string]string{"PATH": p}, false); err == nil || !strings.Contains(err.Error(), "not an image name") {
+		t.Errorf("CLI name: %v", err)
 	}
 }
 

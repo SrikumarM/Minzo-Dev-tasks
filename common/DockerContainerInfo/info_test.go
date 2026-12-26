@@ -16,9 +16,12 @@ import (
 	"minzo.dev/plugins/internal/task"
 )
 
-const webJSON = `[{"Id":"abc123","Name":"/web","State":{"Running":true},"Config":{"Image":"nginx","Env":["DB_PASSWORD=s3cr3t-env"]},
+const webJSON = `[{"Id":"abc123","Name":"/web","Path":"redis-server","Args":["--requirepass","s3cr3t-arg"],
+"State":{"Running":true,"Health":{"Status":"healthy","Log":[{"ExitCode":0,"Output":"s3cr3t-probe"}]}},
+"Config":{"Image":"nginx","Env":["DB_PASSWORD=s3cr3t-env"],"Entrypoint":["docker-entrypoint.sh","s3cr3t-ep"],"Cmd":["s3cr3t-cmd"],
+"Healthcheck":{"Test":["CMD-SHELL","redis-cli -a s3cr3t-hc ping"]},"Labels":{"app":"web","db.token":"s3cr3t-label","src":"https://u:s3cr3t-url@git.example.com"}},
 "HostConfig":{"Memory":1073741824,"LogConfig":{"Type":"splunk","Config":{"splunk-token":"s3cr3t-log"}},"StorageOpt":{"size":"s3cr3t-storage"},
-"Mounts":[{"Type":"volume","VolumeOptions":{"DriverConfig":{"Options":{"o":"password=s3cr3t-mount"}}}}]},
+"Mounts":[{"Type":"volume","VolumeOptions":{"Labels":{"k":"pass=s3cr3t-vl"},"DriverConfig":{"Options":{"o":"password=s3cr3t-mount"}}}}]},
 "NetworkSettings":{"Networks":{"app":{"DriverOpts":{"k":"s3cr3t-net"}}}}}]`
 
 // fakeDaemon knows one container, web, unless down.
@@ -58,10 +61,17 @@ func TestExists(t *testing.T) {
 		t.Fatal(err)
 	}
 	if !strings.Contains(log, "variable=exists;isOutput=true]true") || !strings.Contains(log, `variable=json;isOutput=true]{`) ||
-		!strings.Contains(log, `"Id":"abc123"`) || !strings.Contains(log, `"DB_PASSWORD=***"`) || !strings.Contains(log, `"Memory":1073741824`) {
+		!strings.Contains(log, `"Id":"abc123"`) || !strings.Contains(log, `"DB_PASSWORD=(hidden)"`) || !strings.Contains(log, `"Memory":1073741824`) {
 		t.Errorf("outputs missing:\n%s", log)
 	}
-	// Env values and driver options can be credentials: no output or file may hold them.
+	for _, want := range []string{`"Path":"redis-server"`, `"Entrypoint":["docker-entrypoint.sh","(hidden)"`, `"Cmd":["(hidden)"`,
+		`"Args":["(hidden)","(hidden)"`, `"Test":["CMD-SHELL","(hidden)"`, `"app":"web"`, `"Output":"(hidden)"`} {
+		if !strings.Contains(log, want) {
+			t.Errorf("missing %s:\n%s", want, log)
+		}
+	}
+	// Env values, driver options, command arguments, health checks and credential-like labels can be
+	// credentials: no output or file may hold them.
 	if strings.Contains(log, "s3cr3t") {
 		t.Errorf("a secret reached the outputs:\n%s", log)
 	}

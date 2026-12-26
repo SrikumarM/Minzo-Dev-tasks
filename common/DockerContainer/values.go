@@ -151,8 +151,13 @@ func words(name string) ([]string, error) {
 	if strings.HasPrefix(v, "[") {
 		doc, err := yamlite.Parse([]byte(v))
 		list, ok := doc.([]any)
-		if err != nil || !ok {
-			return nil, fmt.Errorf("the input %s starts with [ but is not a list: %v", name, err)
+		// Only the line: the parser quotes the text there, which may be a password not masked yet.
+		var e *yamlite.Error
+		switch {
+		case errors.As(err, &e):
+			return nil, fmt.Errorf("the input %s starts with [ but is not a list: check line %d", name, e.Line)
+		case err != nil || !ok:
+			return nil, fmt.Errorf("the input %s starts with [ but is not a list", name)
 		}
 		var out []string
 		for _, x := range list {

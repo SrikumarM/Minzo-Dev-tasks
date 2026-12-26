@@ -30,7 +30,7 @@ inputs:
   - name: pluginOptions
     type: multiLine
     label: Plugin settings
-    helpMarkDown: One NAME=value per line, the plugin's environment settings, set at install and compared on later runs (only the names given). Changing a setting of an enabled plugin disables it, sets the value and enables it again. The values reach the docker command line and the log, so do not put a password here.
+    helpMarkDown: One NAME=value per line, the plugin's environment settings, set at install and compared on later runs (only the names given). Changing a setting of an enabled plugin disables it, sets the value and enables it again. A setting whose name or value names a password, token, secret, key or auth (or holds a URL with a user part) is masked in the log and shown as (hidden) in the diff, but the values reach the docker command line, where other local users can see them in the process list (the step warns of it), so prefer not to put a password here. The plugin output shows every env setting and arg as (hidden).
   - name: forceRemove
     type: boolean
     label: Remove even when enabled
@@ -63,7 +63,7 @@ inputs:
   - name: caPath
     type: filePath
     label: CA certificate
-    helpMarkDown: The CA certificate that signed the daemon's certificate, as a PEM file on the agent or the PEM text itself.
+    helpMarkDown: The CA certificate that signed the daemon's certificate, as a PEM file on the agent or the PEM text itself. It is used to check the daemon only when validateCerts is true.
   - name: clientCert
     type: filePath
     label: Client certificate

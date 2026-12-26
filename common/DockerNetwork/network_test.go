@@ -407,10 +407,12 @@ func TestDaemonInputsReachTheCLI(t *testing.T) {
 	}
 }
 
-// A credential-like driver option is masked, and hidden in the diff and the network output.
+// A credential-like driver option is masked, hidden in the diff and warned of as on the command line; the
+// network output hides every option value, and labels that look like a credential.
 func TestSecretOptionHidden(t *testing.T) {
 	d := newDaemon()
-	_, log, err := try(t, d, map[string]string{"NAME": "app", "DRIVEROPTIONS": "auth=S3cretPw\nmtu=1400", "IPAMDRIVEROPTIONS": "api-token=S3cretPw", "DIFF": "true"}, false)
+	_, log, err := try(t, d, map[string]string{"NAME": "app", "DRIVEROPTIONS": "auth=S3cretPw\nmtu=1400", "IPAMDRIVEROPTIONS": "api-token=S3cretPw",
+		"LABELS": "app=web\nsrc=https://u:S3cretPw@git.example.com", "DIFF": "true"}, false)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -418,12 +420,21 @@ func TestSecretOptionHidden(t *testing.T) {
 	for _, l := range strings.Split(log, "\n") {
 		if l == "##mz[task.setsecret]S3cretPw" {
 			masked = true
-		} else if strings.Contains(l, "S3cretPw") {
+		} else if strings.Contains(l, "S3cretPw") && l != "##mz[task.setsecret]https://u:S3cretPw@git.example.com" {
 			t.Errorf("the secret is in the line %q", l)
 		}
 	}
-	if !masked || !strings.Contains(log, "+option auth=(hidden)") || !strings.Contains(log, "+option mtu=1400") || !strings.Contains(log, `"auth":"(hidden)"`) {
+	if !masked || !strings.Contains(log, "+option auth=(hidden)") || !strings.Contains(log, "+option mtu=1400") || !strings.Contains(log, `"auth":"(hidden)"`) ||
+		!strings.Contains(log, `"mtu":"(hidden)"`) || !strings.Contains(log, "+label src=(hidden)") || !strings.Contains(log, "+label app=web") {
 		t.Errorf("not masked or hidden:\n%s", log)
+	}
+	const onArgv = ": the value is on the docker command line, where other local users can see it in the process list"
+	if !strings.Contains(log, "]driverOptions"+onArgv) || !strings.Contains(log, "]labels"+onArgv) || !strings.Contains(log, "]ipamDriverOptions"+onArgv) || strings.Count(log, onArgv) != 3 {
+		t.Errorf("argv warnings:\n%s", log)
+	}
+	// Nothing created, nothing warned.
+	if _, log, _ = try(t, d, map[string]string{"NAME": "app", "DRIVEROPTIONS": "auth=S3cretPw\nmtu=1400", "IPAMDRIVEROPTIONS": "api-token=S3cretPw"}, false); strings.Contains(log, onArgv) {
+		t.Errorf("a warning with nothing created:\n%s", log)
 	}
 }
 

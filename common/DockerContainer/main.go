@@ -380,6 +380,9 @@ func (s *spec) create(c *docker.Client, r *task.Run, image string, again bool) e
 		args = append(args, "--env-file="+file)
 	}
 	args = append(append(args, "--", image), s.args...)
+	if !r.CheckOnly { // networks too: the others are connected right after
+		s.warnArgv(slices.Sorted(maps.Keys(s.argv))...)
+	}
 	what := "create the container " + s.name
 	if again {
 		what += " again"
@@ -655,6 +658,9 @@ func (s *spec) connectNet(c *docker.Client, r *task.Run, n netWant) error {
 	if n.gwPriority != "" {
 		args = append(args, "--gw-priority="+n.gwPriority)
 	}
+	if !r.CheckOnly && len(n.driverOpts) > 0 {
+		s.warnArgv("networks")
+	}
 	_, err := c.Run(r, "connect the container "+s.name+" to the network "+n.name, cmd(append(args, "--", n.name, s.name)...))
 	return err
 }
@@ -732,7 +738,8 @@ func setContainer(cur map[string]any, found bool) error {
 		task.SetOutput("container", "")
 		return nil
 	}
-	// Log, storage, volume and network driver options can hold credentials too.
+	// Log, storage, volume and network driver options can hold credentials too, and so can command
+	// arguments, health checks and their output, and labels.
 	for _, p := range []string{"HostConfig.LogConfig.Config", "HostConfig.StorageOpt"} {
 		stars(at(cur, p))
 	}
@@ -740,20 +747,37 @@ func setContainer(cur map[string]any, found bool) error {
 	for _, m := range mounts {
 		mm, _ := m.(map[string]any)
 		stars(at(mm, "VolumeOptions.DriverConfig.Options"))
+		hideLabels(at(mm, "VolumeOptions.Labels"))
 	}
 	nets, _ := at(cur, "NetworkSettings.Networks").(map[string]any)
 	for _, ep := range nets {
 		em, _ := ep.(map[string]any)
 		stars(at(em, "DriverOpts"))
 	}
+	hideAfter(cur["Args"], 0) // Path is the program
 	if cfg, ok := cur["Config"].(map[string]any); ok {
 		var env []any
 		for _, e := range textList(cfg["Env"]) {
 			k, _, _ := strings.Cut(e, "=")
-			env = append(env, k+"=***")
+			env = append(env, k+"=(hidden)")
 		}
 		if env != nil {
 			cfg["Env"] = env
+		}
+		ep, _ := cfg["Entrypoint"].([]any)
+		hideAfter(ep, 1)
+		if len(ep) > 0 {
+			hideAfter(cfg["Cmd"], 0) // every word is an argument of the entrypoint
+		} else {
+			hideAfter(cfg["Cmd"], 1)
+		}
+		hideAfter(at(cfg, "Healthcheck.Test"), 1)
+		hideLabels(cfg["Labels"])
+	}
+	runs, _ := at(cur, "State.Health.Log").([]any)
+	for _, h := range runs {
+		if hm, ok := h.(map[string]any); ok {
+			hm["Output"] = "(hidden)"
 		}
 	}
 	b, err := json.Marshal(cur)
@@ -837,11 +861,30 @@ func (s *spec) swapWithMemory(cur map[string]any, updated, update []string) []st
 	return append(update, "--memory-swap="+strconv.FormatInt(2*n, 10))
 }
 
-// stars replaces every value of a decoded JSON object with ***.
+// stars replaces every value of a decoded JSON object with (hidden).
 func stars(v any) {
 	if m, ok := v.(map[string]any); ok {
 		for k := range m {
-			m[k] = "***"
+			m[k] = "(hidden)"
+		}
+	}
+}
+
+// hideAfter replaces every element of a decoded JSON list from index n on with (hidden).
+func hideAfter(v any, n int) {
+	l, _ := v.([]any)
+	for i := n; i < len(l); i++ {
+		l[i] = "(hidden)"
+	}
+}
+
+// hideLabels replaces the values of a decoded label object that look like a credential with (hidden).
+func hideLabels(v any) {
+	if m, ok := v.(map[string]any); ok {
+		for k, x := range m {
+			if sensitive(k, text(x)) {
+				m[k] = "(hidden)"
+			}
 		}
 	}
 }

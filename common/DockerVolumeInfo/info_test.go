@@ -98,10 +98,12 @@ func TestErrors(t *testing.T) {
 	}
 }
 
-// A CIFS password in the volume's options never reaches the json output or the result file.
+// A credential in the volume's options, in any form, or in a label never reaches the json output or the
+// result file: every option value is hidden, and labels that look like a credential.
 func TestSecretOptionHidden(t *testing.T) {
 	f := &docker.Fake{Reply: func([]string) (cmdrun.Result, error) {
-		return cmdrun.Result{Stdout: `[{"Driver":"local","Name":"share","Options":{"device":"//h/s","o":"username=u,password=S3cretPw","type":"cifs"}}]`}, nil
+		return cmdrun.Result{Stdout: `[{"Driver":"local","Name":"share","Labels":{"app":"web","src":"https://u:S3cretPw@git.example.com"},` +
+			`"Options":{"device":"//h/s","o":"username=u,password=S3cretPw","share":"https://svc:S3cretPw@storage.example.com","type":"cifs"}}]`}, nil
 	}}
 	log, err := try(t, f, map[string]string{"NAME": "share"})
 	if err != nil {
@@ -111,7 +113,7 @@ func TestSecretOptionHidden(t *testing.T) {
 	if err != nil || strings.Contains(log, "S3cretPw") || strings.Contains(string(b), "S3cretPw") {
 		t.Errorf("password leaked: %v\n%s\n%s", err, log, b)
 	}
-	if want := `{"Driver":"local","Name":"share","Options":{"device":"//h/s","o":"(hidden)","type":"cifs"}}`; output(log, "json") != want {
+	if want := `{"Driver":"local","Labels":{"app":"web","src":"(hidden)"},"Name":"share","Options":{"device":"(hidden)","o":"(hidden)","share":"(hidden)","type":"(hidden)"}}`; output(log, "json") != want {
 		t.Errorf("json %s, want %s", output(log, "json"), want)
 	}
 }

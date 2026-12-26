@@ -11,6 +11,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"unicode/utf8"
 
 	"minzo.dev/plugins/internal/cmdrun"
 	"minzo.dev/plugins/internal/docker"
@@ -79,6 +80,15 @@ func run(r *task.Run, exec docker.ExecFunc) error {
 		before = describe(cur.Enabled, given)
 	}
 	name := in.local
+	// warnArgv warns when a credential-like setting of keys goes on the command line of a command that runs.
+	warnArgv := func(keys []string) {
+		for _, k := range keys {
+			if sensitive(k, in.opts[k]) && !r.CheckOnly {
+				task.Warning("pluginOptions: the value is on the docker command line, where other local users can see it in the process list")
+				return
+			}
+		}
+	}
 	set := func() error { // the options that differ; a plugin must be disabled for them
 		diff := differences(env(cur), in.opts)
 		if len(diff) == 0 {
@@ -88,6 +98,7 @@ func run(r *task.Run, exec docker.ExecFunc) error {
 		for _, k := range diff {
 			argv = append(argv, k+"="+in.opts[k])
 		}
+		warnArgv(diff)
 		_, err := c.Run(r, "set "+strings.Join(diff, ", ")+" on the plugin "+name, cmdrun.Cmd{Argv: argv})
 		return err
 	}
@@ -131,6 +142,7 @@ func run(r *task.Run, exec docker.ExecFunc) error {
 		for _, k := range slices.Sorted(maps.Keys(in.opts)) {
 			argv = append(argv, k+"="+in.opts[k])
 		}
+		warnArgv(slices.Collect(maps.Keys(in.opts)))
 		if _, err = c.Run(r, "install the plugin "+in.remote, cmdrun.Cmd{Argv: argv}); err != nil && !in.grant {
 			err = fmt.Errorf("%w (if the plugin asks for permissions, set grantAllPermissions true to grant them)", err)
 		}
@@ -187,8 +199,8 @@ func run(r *task.Run, exec docker.ExecFunc) error {
 	return nil
 }
 
-// redact is the inspect JSON, compact, with the values of the plugin's env settings hidden: one set by
-// hand may be a credential, such as a cloud secret key, and an output is not masked.
+// redact is the inspect JSON, compact, with the values of the plugin's env settings and its args hidden:
+// one set by hand may be a credential, such as a cloud secret key, and an output is not masked.
 func redact(raw []byte) string {
 	var v map[string]any
 	if json.Unmarshal(raw, &v) != nil {
@@ -200,8 +212,26 @@ func redact(raw []byte) string {
 		k, _, _ := strings.Cut(fmt.Sprint(e), "=")
 		env[i] = k + "=(hidden)"
 	}
+	args, _ := st["Args"].([]any)
+	for i := range args {
+		args[i] = "(hidden)"
+	}
 	b, _ := json.Marshal(v)
 	return string(b)
+}
+
+var userinfo = regexp.MustCompile(`[A-Za-z][A-Za-z0-9+.-]*://[^/?#\s]*@`)
+
+// sensitive says whether a setting looks like a credential (its name or value names a password, token,
+// secret, key or auth, or holds a URL with a user part), as DockerContainer judges it.
+func sensitive(k, v string) bool {
+	s := strings.ToLower(k + "=" + v)
+	for _, w := range []string{"pass", "secret", "token", "key", "cred", "auth"} {
+		if strings.Contains(s, w) {
+			return true
+		}
+	}
+	return userinfo.MatchString(s)
 }
 
 // familiar is the name docker shows for a plugin reference: without docker.io/ and library/, with :latest
@@ -240,7 +270,11 @@ func differences(has, want map[string]string) []string {
 func describe(enabled bool, env map[string]string) string {
 	s := "enabled " + strconv.FormatBool(enabled) + "\n"
 	for _, k := range slices.Sorted(maps.Keys(env)) {
-		s += "env " + k + "=" + env[k] + "\n"
+		v := env[k]
+		if sensitive(k, v) {
+			v = "(hidden)"
+		}
+		s += "env " + k + "=" + v + "\n"
 	}
 	return s
 }
@@ -277,6 +311,12 @@ func read() (inputs, error) {
 	for _, k := range slices.Sorted(maps.Keys(in.opts)) {
 		if !envKey.MatchString(k) {
 			return in, fmt.Errorf("the input pluginOptions key %q is not a setting name: only environment settings (NAME=value) are supported, not mounts, devices or args", k)
+		}
+		if !utf8.ValidString(in.opts[k]) {
+			return in, fmt.Errorf("the input pluginOptions sets %s to a value that is not valid UTF-8", k)
+		}
+		if sensitive(k, in.opts[k]) {
+			docker.Secret(in.opts[k])
 		}
 	}
 	for _, b := range []struct {

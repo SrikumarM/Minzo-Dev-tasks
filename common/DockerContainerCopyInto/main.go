@@ -7,6 +7,7 @@ package main
 import (
 	"archive/tar"
 	"bytes"
+	"context"
 	"crypto/sha256"
 	"encoding/base64"
 	"encoding/hex"
@@ -15,6 +16,7 @@ import (
 	"io"
 	"io/fs"
 	"os"
+	osexec "os/exec"
 	"path"
 	"regexp"
 	"runtime"
@@ -109,7 +111,8 @@ func run(r *task.Run, exec docker.ExecFunc) error {
 		src.mode = m
 	}
 
-	c, err := docker.Open(exec)
+	x := &cpExec{base: exec, size: int64(len(src.data))}
+	c, err := docker.Open(x.exec)
 	if err != nil {
 		return err
 	}
@@ -124,16 +127,12 @@ func run(r *task.Run, exec docker.ExecFunc) error {
 	if !found {
 		return fmt.Errorf("the container %s does not exist", container)
 	}
-	if owner < 0 {
-		if owner, group, err = containerUser(c, container, ct.Config.User, ct.State.Running); err != nil {
-			return err
-		}
-	}
 
 	// Find the file to write: containerPath, or with follow the end of its chain of links.
+	asked := target
 	var cur *entry
 	for hop := 0; ; hop++ {
-		if cur, err = stat(c, container, target); err != nil {
+		if cur, err = stat(c, x, container, target); err != nil {
 			return err
 		}
 		if cur == nil || cur.typ != tar.TypeSymlink || !follow {
@@ -158,6 +157,19 @@ func run(r *task.Run, exec docker.ExecFunc) error {
 	if cur != nil && cur.typ == tar.TypeDir {
 		return fmt.Errorf("the path %s in the container is a folder, not a file", target)
 	}
+	switch {
+	case owner >= 0:
+	case target != asked && cur != nil:
+		// A link the container's user may have made points elsewhere: giving that user the file there would
+		// hand it a file it may not own (an entrypoint run as root). Keep the target's owner.
+		owner, group = cur.uid, cur.gid
+	case target != asked:
+		owner, group = 0, 0
+	default:
+		if owner, group, err = containerUser(c, container, ct.Config.User, ct.State.Running); err != nil {
+			return err
+		}
+	}
 
 	want := entry{typ: tar.TypeReg, size: int64(len(src.data)), mode: src.mode, uid: owner, gid: group, link: src.link}
 	if src.link != "" {
@@ -173,9 +185,7 @@ func run(r *task.Run, exec docker.ExecFunc) error {
 	case force == "always":
 		why = "force is always"
 	default:
-		if why, err = differs(c, container, target, cur, want); err != nil {
-			return err
-		}
+		why = differs(cur, want)
 	}
 	if why == "" {
 		return nil
@@ -294,9 +304,10 @@ func containerUser(c *docker.Client, container, user string, running bool) (int,
 	return ids[0], ids[1], nil
 }
 
-// stat reads the file at p in the container from the tar stream docker cp gives; nil when nothing is
-// there. The content's SHA-256 is set when the whole file came through (cmdrun keeps 1 MiB).
-func stat(c *docker.Client, container, p string) (*entry, error) {
+// stat reads the file at p in the container from the one tar stream docker cp gives (see cpExec); nil when
+// nothing is there.
+func stat(c *docker.Client, x *cpExec, container, p string) (*entry, error) {
+	x.got, x.gotErr = nil, nil
 	res, err := c.Read(cmdrun.Cmd{Argv: []string{"cp", "--", container + ":" + p, "-"}, KeepEnds: true})
 	if err != nil {
 		s := strings.ToLower(res.Stderr)
@@ -305,68 +316,128 @@ func stat(c *docker.Client, container, p string) (*entry, error) {
 		}
 		return nil, err
 	}
-	tr := tar.NewReader(strings.NewReader(res.Stdout))
+	if x.got == nil {
+		return nil, fmt.Errorf("read %s:%s: docker cp gave no tar stream (%v)", container, p, x.gotErr)
+	}
+	return x.got, nil
+}
+
+// readEntry reads the first tar header of r, and the SHA-256 of its content when it is a regular file of
+// size bytes: a file of another size differs anyway, so no more of it is read.
+func readEntry(r io.Reader, size int64) (*entry, error) {
+	tr := tar.NewReader(r)
 	h, err := tr.Next()
 	if err != nil {
-		return nil, fmt.Errorf("read %s:%s: docker cp gave no tar stream (%v)", container, p, err)
+		return nil, err
 	}
 	e := &entry{typ: h.Typeflag, size: h.Size, mode: h.Mode & 0o7777, uid: h.Uid, gid: h.Gid, link: h.Linkname}
 	if e.typ == tar.TypeRegA {
 		e.typ = tar.TypeReg
 	}
-	if e.typ == tar.TypeReg {
+	if e.typ == tar.TypeReg && e.size == size {
 		s := sha256.New()
-		if _, err := io.Copy(s, tr); err == nil {
+		if n, err := io.Copy(s, io.LimitReader(tr, size+1)); err == nil && n == size {
 			e.sum = hex.EncodeToString(s.Sum(nil))
 		}
 	}
 	return e, nil
 }
 
+// cpExec runs the docker commands. A read of a file to stdout (docker cp -- c:p -) goes through readEntry
+// as it comes, and the real CLI is stopped once the header and the content worth comparing are read: the
+// container decides what that stream holds, so the agent neither keeps nor stores more of it.
+type cpExec struct {
+	base   docker.ExecFunc // nil: the real docker CLI
+	size   int64           // the size of the content to write
+	got    *entry          // what the last read to stdout gave
+	gotErr error
+}
+
+func (x *cpExec) exec(c cmdrun.Cmd, change bool) (cmdrun.Result, error) {
+	n := len(c.Argv)
+	read := !change && n >= 4 && c.Argv[n-4] == "cp" && c.Argv[n-1] == "-"
+	switch {
+	case read && x.base == nil:
+		return x.stream(c)
+	case x.base != nil:
+		res, err := x.base(c, change)
+		if read && err == nil {
+			x.got, x.gotErr = readEntry(strings.NewReader(res.Stdout), x.size)
+		}
+		return res, err
+	case !change: // as internal/docker's own: a read logs nothing, as inspect output can hold secrets
+		out := task.Out
+		task.Out = io.Discard
+		defer func() { task.Out = out }()
+	}
+	return cmdrun.Read(c)
+}
+
+// stream runs a docker cp read with its output read by readEntry.
+func (x *cpExec) stream(c cmdrun.Cmd) (cmdrun.Result, error) {
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	if c.Timeout > 0 {
+		var stop context.CancelFunc
+		ctx, stop = context.WithTimeout(ctx, c.Timeout)
+		defer stop()
+	}
+	cmd := osexec.CommandContext(ctx, c.Argv[0], c.Argv[1:]...)
+	if len(c.Env) > 0 {
+		cmd.Env = append(cmd.Environ(), c.Env...)
+	}
+	cmd.WaitDelay = 5 * time.Second
+	var stderr bytes.Buffer
+	cmd.Stderr = &stderr // the CLI's own messages, short
+	out, err := cmd.StdoutPipe()
+	if err != nil {
+		return cmdrun.Result{RC: -1}, err
+	}
+	if err := cmd.Start(); err != nil {
+		return cmdrun.Result{RC: -1}, err // exec.ErrNotFound stays in it
+	}
+	x.got, x.gotErr = readEntry(out, x.size)
+	if x.gotErr == nil {
+		cancel() // enough is read: stop the copy
+	} else {
+		_, _ = io.Copy(io.Discard, out) // a failed copy: let it end and say why
+	}
+	err = cmd.Wait()
+	if x.gotErr == nil {
+		return cmdrun.Result{}, nil
+	}
+	res := cmdrun.Result{RC: cmd.ProcessState.ExitCode(), Stderr: strings.TrimSpace(stderr.String())}
+	if ctx.Err() == context.DeadlineExceeded {
+		return cmdrun.Result{RC: -1, Stderr: res.Stderr}, fmt.Errorf("the command did not end within %s and was stopped", c.Timeout)
+	}
+	if err != nil {
+		return res, fmt.Errorf("the command exited with code %d", res.RC)
+	}
+	return res, nil
+}
+
 // differs says why the file in the container is not the one wanted, or "" when it is.
-func differs(c *docker.Client, container, p string, cur *entry, want entry) (string, error) {
+func differs(cur *entry, want entry) string {
 	switch {
 	case cur.typ != want.typ && want.typ == tar.TypeSymlink:
-		return "it is not a symbolic link", nil
+		return "it is not a symbolic link"
 	case cur.typ != want.typ:
-		return "it is not a regular file", nil
+		return "it is not a regular file"
 	case want.typ == tar.TypeSymlink:
 		if cur.link != want.link {
-			return "the link points elsewhere", nil
+			return "the link points elsewhere"
 		}
-		return "", nil
+		return ""
 	case cur.size != want.size:
-		return fmt.Sprintf("size %d, not %d", cur.size, want.size), nil
+		return fmt.Sprintf("size %d, not %d", cur.size, want.size)
 	case cur.mode != want.mode:
-		return fmt.Sprintf("mode %04o, not %04o", cur.mode, want.mode), nil
+		return fmt.Sprintf("mode %04o, not %04o", cur.mode, want.mode)
 	case cur.uid != want.uid || cur.gid != want.gid:
-		return fmt.Sprintf("owner %d:%d, not %d:%d", cur.uid, cur.gid, want.uid, want.gid), nil
+		return fmt.Sprintf("owner %d:%d, not %d:%d", cur.uid, cur.gid, want.uid, want.gid)
+	case cur.sum != want.sum: // also a content that did not come through in full
+		return "the content differs"
 	}
-	if cur.sum == "" { // too big to come through the stream: copy it out to a private temp file
-		local, err := c.TempFile("current", nil)
-		if err != nil {
-			return "", err
-		}
-		if _, err := c.Read(cmdrun.Cmd{Argv: []string{"cp", "--", container + ":" + p, local}}); err != nil {
-			return "", err
-		}
-		f, err := os.Open(local)
-		if err != nil {
-			return "", fmt.Errorf("read the copy of %s: %w", p, err)
-		}
-		s := sha256.New()
-		_, err = io.Copy(s, f)
-		f.Close()
-		os.Remove(local)
-		if err != nil {
-			return "", fmt.Errorf("read the copy of %s: %w", p, err)
-		}
-		cur.sum = hex.EncodeToString(s.Sum(nil))
-	}
-	if cur.sum != want.sum {
-		return "the content differs", nil
-	}
-	return "", nil
+	return ""
 }
 
 // tarOf is a tar stream holding the one file (or link) to write.
@@ -402,9 +473,7 @@ func describe(e *entry, wantSum string) string {
 		return fmt.Sprintf("symbolic link to %s\n", e.link)
 	case tar.TypeReg:
 		content := "the content wanted"
-		if e.sum == "" {
-			content = "content not compared"
-		} else if e.sum != wantSum {
+		if e.sum != wantSum { // no sum: another size, so not read
 			content = "other content"
 		}
 		return fmt.Sprintf("size %d\n%s\nmode %04o\nowner %d:%d\n", e.size, content, e.mode, e.uid, e.gid)

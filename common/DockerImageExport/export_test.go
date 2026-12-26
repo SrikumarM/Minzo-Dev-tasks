@@ -240,7 +240,7 @@ func TestRun(t *testing.T) {
 			if _, err := os.Stat(p); tc.checkOnly && tc.file == nil && err == nil {
 				t.Error("a check-only run wrote the archive")
 			}
-			if !strings.Contains(log, "variable=imageIds;isOutput=true]sha256:") || !strings.Contains(log, `variable=json;isOutput=true]{"images":[{"Id":"sha256:`) {
+			if !strings.Contains(log, "variable=imageIds;isOutput=true]sha256:") || !strings.Contains(log, `variable=json;isOutput=true]{"images":[{`) || !strings.Contains(log, `"Id":"sha256:`) {
 				t.Errorf("outputs missing:\n%s", log)
 			}
 			if tc.checkOnly {
@@ -258,10 +258,16 @@ func TestRun(t *testing.T) {
 func TestReadArchiveGzip(t *testing.T) {
 	// The Load copy reads gzip archives too; this copy must stay the same.
 	p := filepath.Join(t.TempDir(), "a.tar")
-	writeTar(t, p, []entry{{Config: "abc.json", RepoTags: []string{"library/app:1"}}, {Config: "blobs/sha256/def"}}, "docker.io/library/app:1=sha256:123")
+	def := "sha256:" + strings.Repeat("d", 64)
+	writeTar(t, p, []entry{{Config: "abc.json", RepoTags: []string{"library/app:1"}}, {Config: "blobs/sha256/" + def[7:]}}, "docker.io/library/app:1=sha256:123")
 	a, err := readArchive(p)
-	if err != nil || a.names["app:1"] != (digests{"sha256:abc", "sha256:123"}) || len(a.unnamed) != 1 || a.unnamed[0] != (digests{"sha256:def", ""}) || a.entries != 2 {
+	if err != nil || a.names["app:1"] != (digests{"sha256:abc", "sha256:123"}) || len(a.unnamed) != 1 || a.unnamed[0] != (digests{def, ""}) || a.entries != 2 {
 		t.Errorf("%+v %v", a, err)
+	}
+	// A name that is not an image name is an error the caller can tell apart: Export saves the archive again.
+	writeTar(t, p, []entry{{Config: "abc.json", RepoTags: []string{"x;echo INJECTED"}}})
+	if _, err := readArchive(p); !errors.Is(err, errBadName) {
+		t.Errorf("bad name: %v", err)
 	}
 	for _, m := range [][]entry{{}, nil} {
 		writeTar(t, p, m)

@@ -56,6 +56,7 @@ func TestInvalid(t *testing.T) {
 		{"env space in name", w("ENV", "A B=1"), "input env line 1"},
 		{"env CR in value", w("ENV", "A=x\ry"), "input env line 1 (A)"},
 		{"env twice", w("ENV", "A=1\nA=2"), "A twice"},
+		{"env value not UTF-8", w("ENV", "A=x\xffy"), "input env line 1 (A): the value is not valid UTF-8"},
 		{"stdin with detach", w("STDIN", "x", "DETACH", "true"), "input stdin"},
 		{"stdin with tty", w("STDIN", "x", "TTY", "true"), "input stdin"},
 		{"tty yes", w("TTY", "yes"), "input tty"},

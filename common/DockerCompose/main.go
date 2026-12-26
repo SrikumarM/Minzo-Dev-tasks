@@ -13,6 +13,7 @@
 package main
 
 import (
+	"bytes"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -741,6 +742,64 @@ func diff(before, after snapshot) []action {
 }
 
 // outputs sets containers, images and actions; any too big for an output goes to resultFile instead.
+var userinfo = regexp.MustCompile(`[A-Za-z][A-Za-z0-9+.-]*://[^/?#\s]*@`)
+
+// sensitive says whether a key=value looks like a credential: it names a password, token, secret, key,
+// credential or auth, or holds a URL with a user part.
+func sensitive(k, v string) bool {
+	s := strings.ToLower(k + "=" + v)
+	for _, w := range []string{"pass", "secret", "token", "key", "cred", "auth"} {
+		if strings.Contains(s, w) {
+			return true
+		}
+	}
+	return userinfo.MatchString(s)
+}
+
+// redact hides, in one compose ps entry, what can hold a credential (the outputs are readable by every
+// later step): the words of the command after the program, and label values that look like a credential.
+func redact(raw json.RawMessage) json.RawMessage {
+	d := json.NewDecoder(bytes.NewReader(raw))
+	d.UseNumber()
+	var m map[string]any
+	if d.Decode(&m) != nil {
+		return json.RawMessage(`{"error":"(hidden)"}`)
+	}
+	if s, ok := m["Command"].(string); ok {
+		if w := strings.Fields(strings.Trim(s, `"`)); len(w) > 1 {
+			m["Command"] = w[0] + " (hidden)"
+		}
+	}
+	switch l := m["Labels"].(type) {
+	case string: // k=v,k=v as ps prints them
+		var parts []string
+		for _, p := range strings.Split(l, ",") {
+			if n := len(parts); n > 0 && !strings.Contains(p, "=") {
+				parts[n-1] += "," + p // a comma inside a value; shortcut: a value part with its own = still splits
+				continue
+			}
+			parts = append(parts, p)
+		}
+		for i, p := range parts {
+			if k, v, _ := strings.Cut(p, "="); sensitive(k, v) {
+				parts[i] = k + "=(hidden)"
+			}
+		}
+		m["Labels"] = strings.Join(parts, ",")
+	case map[string]any:
+		for k, v := range l {
+			if sensitive(k, fmt.Sprint(v)) {
+				l[k] = "(hidden)"
+			}
+		}
+	}
+	b, err := json.Marshal(m)
+	if err != nil {
+		return json.RawMessage(`{"error":"(hidden)"}`)
+	}
+	return b
+}
+
 func outputs(c *docker.Client, in *inputs, s snapshot, acts []action) error {
 	images := []json.RawMessage{}
 	mine := in.mine(s.containers)
@@ -755,7 +814,7 @@ func outputs(c *docker.Client, in *inputs, s snapshot, acts []action) error {
 	}
 	cts := []json.RawMessage{}
 	for _, ct := range mine {
-		cts = append(cts, ct.raw)
+		cts = append(cts, redact(ct.raw))
 	}
 	if acts == nil {
 		acts = []action{}

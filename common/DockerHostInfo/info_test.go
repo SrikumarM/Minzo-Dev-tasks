@@ -135,6 +135,38 @@ func TestRun(t *testing.T) {
 	}
 }
 
+// The result hides what can hold a credential: command arguments and credential-like labels of the rows,
+// daemon labels, and the user part and query of proxy and mirror URLs.
+func TestCredentialsHidden(t *testing.T) {
+	info := `{"ID":"abc","HttpProxy":"http://u:Zq9a@proxy.example.com:3128","HttpsProxy":"http://proxy.example.com:3128?token=Zq9b","NoProxy":"localhost,10.0.0.0/8",` +
+		`"Labels":["env=prod","vault.token=Zq9c"],"RegistryConfig":{"Mirrors":["https://u:Zq9d@mirror.example.com/","http://u:1#Zq9k@m3.example.com","http://u:12/Zq9l@m4.example.com"],` +
+		`"IndexConfigs":{"docker.io":{"Mirrors":["https://u:Zq9e@m2.example.com/"]}}}}`
+	ps := `{"Command":"\"redis-server --requirepass Zq9f\"","ID":"aa11","Labels":"app=web,db.password=Zq9g,Zq9m,src=https://u:Zq9h,Zq9n@git.example.com","Names":"web"}`
+	f := fake(info, ps)
+	dfv := `{"Images":[],"Containers":[{"Command":"\"app --token=Zq9i\"","Labels":"app=web"}],"Volumes":[{"Name":"v","Labels":"cred=Zq9j"}],"BuildCache":[]}`
+	reply := f.Reply
+	f.Reply = func(args []string) (cmdrun.Result, error) {
+		if slicesContains(args, "--verbose") {
+			return cmdrun.Result{Stdout: dfv}, nil
+		}
+		return reply(args)
+	}
+	m, log, err := try(t, f, map[string]string{"CONTAINERS": "true", "DISKUSAGE": "true", "VERBOSEOUTPUT": "true"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	b, _ := json.Marshal(m)
+	if strings.Contains(string(b)+log, "Zq9") {
+		t.Errorf("a credential is left: %s\n%s", b, log)
+	}
+	for _, want := range []string{`"HttpProxy":"http://proxy.example.com:3128"`, `"HttpsProxy":"http://proxy.example.com:3128"`, `"NoProxy":"localhost,10.0.0.0/8"`,
+		`"env=prod"`, `"https://mirror.example.com/"`, `"Command":"redis-server (hidden)"`, `"Labels":"app=web,db.password=(hidden),src=(hidden)"`} {
+		if !strings.Contains(string(b), want) {
+			t.Errorf("missing %s in %s", want, b)
+		}
+	}
+}
+
 func TestCaps(t *testing.T) {
 	var many strings.Builder
 	for i := range maxRows + 5 {

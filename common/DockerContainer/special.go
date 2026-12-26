@@ -462,7 +462,9 @@ func (s *spec) mounts() error {
 		if err != nil {
 			return err
 		}
-		maskOpts(vopts)
+		if maskOpts(vopts) {
+			s.onArgv("mounts")
+		}
 		if _, ok := f.m["tmpfsOptions"]; ok {
 			return fmt.Errorf("%s: the docker CLI cannot pass tmpfsOptions; use the tmpfs input (path:options) instead", what)
 		}
@@ -704,7 +706,9 @@ func (s *spec) networks() error {
 			if n.driverOpts, err = f.dict("driverOpts"); err != nil {
 				return err
 			}
-			maskOpts(n.driverOpts)
+			if maskOpts(n.driverOpts) {
+				s.onArgv("networks")
+			}
 			for k, v := range n.driverOpts {
 				if strings.ContainsAny(k+v, ",\"") {
 					return fmt.Errorf("%s has a driverOpts entry with a comma or quote", what)

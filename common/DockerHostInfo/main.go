@@ -8,6 +8,7 @@ package main
 import (
 	"encoding/json"
 	"fmt"
+	"net/url"
 	"regexp"
 	"strings"
 
@@ -91,6 +92,7 @@ func run(exec docker.ExecFunc) error {
 	}
 	result["canTalkToDocker"] = true
 	task.SetOutput("canTalkToDocker", "true") // set now, so a later failure does not say the daemon is unreachable
+	redactInfo(info)
 	result["hostInfo"] = info
 
 	var truncated []string
@@ -137,6 +139,14 @@ func run(exec docker.ExecFunc) error {
 			if err := json.Unmarshal([]byte(res.Stdout), &v); err != nil {
 				return fmt.Errorf("read docker system df: %w", err)
 			}
+			for _, kind := range v {
+				l, _ := kind.([]any)
+				for _, row := range l {
+					if m, ok := row.(map[string]any); ok {
+						redactRow(m)
+					}
+				}
+			}
 			result["diskUsage"] = v
 		} else { // one line per kind: Images, Containers, Local Volumes, Build Cache
 			rows, _, err := parseRows(res.Stdout, nil, true)
@@ -180,9 +190,100 @@ func parseRows(out string, short []string, verbose bool) (rows []map[string]any,
 			}
 			m = s
 		}
+		redactRow(m)
 		rows = append(rows, m)
 	}
 	return rows, cut, nil
+}
+
+var userinfo = regexp.MustCompile(`[A-Za-z][A-Za-z0-9+.-]*://[^/?#\s]*@`)
+
+// sensitive says whether a key=value looks like a credential: it names a password, token, secret, key,
+// credential or auth, or holds a URL with a user part.
+func sensitive(k, v string) bool {
+	s := strings.ToLower(k + "=" + v)
+	for _, w := range []string{"pass", "secret", "token", "key", "cred", "auth"} {
+		if strings.Contains(s, w) {
+			return true
+		}
+	}
+	return userinfo.MatchString(s)
+}
+
+// redactRow hides, in one ls or df row, what can hold a credential (the result is readable by every later
+// step): the words of the command after the program, and label values that look like a credential.
+func redactRow(m map[string]any) {
+	if s, ok := m["Command"].(string); ok {
+		if w := strings.Fields(strings.Trim(s, `"`)); len(w) > 1 {
+			m["Command"] = w[0] + " (hidden)"
+		}
+	}
+	switch l := m["Labels"].(type) {
+	case string: // k=v,k=v as ls prints them
+		var parts []string
+		for _, p := range strings.Split(l, ",") {
+			if n := len(parts); n > 0 && !strings.Contains(p, "=") {
+				parts[n-1] += "," + p // a comma inside a value; shortcut: a value part with its own = still splits
+				continue
+			}
+			parts = append(parts, p)
+		}
+		for i, p := range parts {
+			if k, v, _ := strings.Cut(p, "="); sensitive(k, v) {
+				parts[i] = k + "=(hidden)"
+			}
+		}
+		m["Labels"] = strings.Join(parts, ",")
+	case map[string]any:
+		for k, v := range l {
+			if sensitive(k, fmt.Sprint(v)) {
+				l[k] = "(hidden)"
+			}
+		}
+	}
+}
+
+// redactInfo hides, in docker info, the daemon label values that look like a credential, and the user part
+// and query of the proxy and registry mirror URLs.
+func redactInfo(info map[string]any) {
+	labels, _ := info["Labels"].([]any)
+	for i, l := range labels {
+		if k, v, _ := strings.Cut(fmt.Sprint(l), "="); sensitive(k, v) {
+			labels[i] = k + "=(hidden)"
+		}
+	}
+	for _, k := range []string{"HttpProxy", "HttpsProxy", "NoProxy"} {
+		if s, ok := info[k].(string); ok {
+			info[k] = cleanURL(s)
+		}
+	}
+	reg, _ := info["RegistryConfig"].(map[string]any)
+	mirrors := func(v any) {
+		l, _ := v.([]any)
+		for i, s := range l {
+			l[i] = cleanURL(fmt.Sprint(s))
+		}
+	}
+	mirrors(reg["Mirrors"])
+	idx, _ := reg["IndexConfigs"].(map[string]any)
+	for _, c := range idx {
+		if cm, ok := c.(map[string]any); ok {
+			mirrors(cm["Mirrors"])
+		}
+	}
+}
+
+// cleanURL is a URL without its user part and query; text that is not a URL but holds @ is hidden.
+func cleanURL(s string) string {
+	u, err := url.Parse(s)
+	if err != nil || u.Host == "" || u.User == nil && strings.Contains(s, "@") { // an @ the parser put elsewhere, as after a # in a password
+		if strings.Contains(s, "@") {
+			return "(hidden)"
+		}
+		return s
+	}
+	u.User, u.RawQuery, u.ForceQuery, u.Fragment, u.RawFragment = nil, "", false, "", ""
+	return u.String()
 }
 
 // readFilters reads a multiLine input of key=value lines, given to the CLI as --filter key=value. A key

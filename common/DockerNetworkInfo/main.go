@@ -45,9 +45,10 @@ func run(exec docker.ExecFunc) error {
 	return infoout.Write("DockerNetworkInfo", raw, map[string]string{"exists": strconv.FormatBool(found)})
 }
 
-// redact hides the driver and IPAM driver option values that look like credentials (a key or value naming a
-// password, token, secret, key or auth): the json output and the result file are readable by every later
-// step. The same rule as DockerNetwork's; the JSON is kept as it is when nothing is hidden.
+// redact hides every driver and IPAM driver option value and the label values that look like credentials
+// (a key or value naming a password, token, secret, key or auth, or a URL with a user part): the json output
+// and the result file are readable by every later step. The same rule as DockerNetwork's; the JSON is kept
+// as it is when nothing is hidden.
 func redact(raw json.RawMessage) json.RawMessage {
 	var v map[string]any
 	if json.Unmarshal(raw, &v) != nil {
@@ -57,13 +58,14 @@ func redact(raw json.RawMessage) json.RawMessage {
 	hid := false
 	for _, m := range []any{v["Options"], ipam["Options"]} {
 		opts, _ := m.(map[string]any)
-		for k, o := range opts {
-			s := strings.ToLower(k + "=" + fmt.Sprint(o))
-			for _, w := range []string{"pass", "secret", "token", "key", "cred", "auth"} {
-				if strings.Contains(s, w) {
-					opts[k], hid = "(hidden)", true
-				}
-			}
+		for k := range opts {
+			opts[k], hid = "(hidden)", true
+		}
+	}
+	labels, _ := v["Labels"].(map[string]any)
+	for k, o := range labels {
+		if sensitive(k, fmt.Sprint(o)) {
+			labels[k], hid = "(hidden)", true
 		}
 	}
 	if !hid {
@@ -74,4 +76,18 @@ func redact(raw json.RawMessage) json.RawMessage {
 		return raw
 	}
 	return b
+}
+
+var userinfo = regexp.MustCompile(`[A-Za-z][A-Za-z0-9+.-]*://[^/?#\s]*@`)
+
+// sensitive says whether a key=value looks like a credential: it names a password, token, secret, key,
+// credential or auth, or holds a URL with a user part.
+func sensitive(k, v string) bool {
+	s := strings.ToLower(k + "=" + v)
+	for _, w := range []string{"pass", "secret", "token", "key", "cred", "auth"} {
+		if strings.Contains(s, w) {
+			return true
+		}
+	}
+	return userinfo.MatchString(s)
 }

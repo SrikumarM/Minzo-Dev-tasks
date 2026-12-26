@@ -46,6 +46,7 @@ func TestInvalid(t *testing.T) {
 		{"option dash key", w("PLUGINOPTIONS", "A=1\n--rm=x"), "pluginOptions line 2"},
 		{"option twice", w("PLUGINOPTIONS", "A=1\nA=2"), "key A twice"},
 		{"option control char", w("PLUGINOPTIONS", "A=1\x01"), "control character"},
+		{"option not UTF-8", w("PLUGINOPTIONS", "A=x\xffy"), "sets A to a value that is not valid UTF-8"},
 		{"option mount source", w("PLUGINOPTIONS", "mymount.source=/data"), "not a setting name"},
 		{"option digit key", w("PLUGINOPTIONS", "1A=x"), "not a setting name"},
 		{"forceRemove yes", w("FORCEREMOVE", "yes"), "input forceRemove"},

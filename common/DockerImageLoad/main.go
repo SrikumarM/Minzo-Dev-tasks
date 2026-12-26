@@ -44,6 +44,9 @@ func run(r *task.Run, exec docker.ExecFunc) error {
 	defer c.Close()
 
 	a, aerr := readArchive(path)
+	if errors.Is(aerr, errBadName) { // such a name would reach imageNames, which later steps may paste into a script
+		return fmt.Errorf("the input path %q: %v", path, aerr)
+	}
 	// The archive's names, then its images without a name by ID: the same output whether it loads or not.
 	names := slices.Sorted(maps.Keys(a.names))
 	for _, d := range a.unnamed {
@@ -69,11 +72,17 @@ func run(r *task.Run, exec docker.ExecFunc) error {
 		names = nil
 		for _, line := range strings.Split(res.Stdout, "\n") {
 			line = strings.TrimSpace(line)
-			if v, ok := strings.CutPrefix(line, "Loaded image ID: "); ok {
-				names = append(names, v)
-			} else if v, ok := strings.CutPrefix(line, "Loaded image: "); ok {
-				names = append(names, v)
+			v, ok := strings.CutPrefix(line, "Loaded image ID: ")
+			if !ok {
+				v, ok = strings.CutPrefix(line, "Loaded image: ")
 			}
+			if !ok {
+				continue
+			}
+			if _, err := imageref.Full("name", v, ""); err != nil {
+				return fmt.Errorf("docker image load reported the image %q, which is not an image name or ID", v)
+			}
+			names = append(names, v)
 		}
 	}
 	var raws []json.RawMessage

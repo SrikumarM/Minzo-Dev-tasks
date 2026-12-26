@@ -38,7 +38,7 @@ inputs:
   - name: ownerId
     type: int
     label: Owner user ID
-    helpMarkDown: The numeric user ID to own the file. Give it with groupId. Empty uses the container's user (root when the container sets none; a named user needs the container running).
+    helpMarkDown: The numeric user ID to own the file. Give it with groupId. Empty uses the container's user (root when the container sets none; a named user needs the container running), except when follow led to another path, where the file there keeps its owner, or a new file is owned by root, as a link a process in the container made must not hand it a file it does not own.
   - name: groupId
     type: int
     label: Owner group ID
@@ -56,7 +56,7 @@ inputs:
     type: boolean
     label: Follow links in the container
     default: false
-    helpMarkDown: When containerPath is a symbolic link, write the file it points to. Otherwise the link itself is replaced by the file.
+    helpMarkDown: When containerPath is a symbolic link, write the file it points to, wherever in the container that is. Otherwise the link itself is replaced by the file. A followed link keeps the owner of the file it points to unless ownerId and groupId are given.
   - name: localFollow
     type: boolean
     label: Follow a link on the agent
@@ -79,7 +79,7 @@ inputs:
   - name: caPath
     type: filePath
     label: CA certificate
-    helpMarkDown: The CA certificate that signed the daemon's certificate, as a PEM file on the agent or the PEM text itself.
+    helpMarkDown: The CA certificate that signed the daemon's certificate, as a PEM file on the agent or the PEM text itself. It is used to check the daemon only when validateCerts is true.
   - name: clientCert
     type: filePath
     label: Client certificate

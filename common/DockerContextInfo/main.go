@@ -146,11 +146,10 @@ func describe(i inspected, current string) context {
 	ep := i.Endpoints["docker"]
 	files := i.TLSMaterial["docker"]
 	x := context{Name: i.Name, Current: i.Name == current, Description: i.Metadata.Description}
-	// The outputs are readable by every later step: no password of a host URL goes in them.
-	if u, err := url.Parse(ep.Host); err == nil && u.User != nil {
-		if _, ok := u.User.Password(); ok {
-			ep.Host = u.Redacted()
-		}
+	// The outputs are readable by every later step: a host URL goes in them without its user part and query.
+	if u, err := url.Parse(ep.Host); err == nil && u.Host != "" && (u.User != nil || !strings.Contains(ep.Host, "@")) {
+		u.User, u.RawQuery, u.ForceQuery, u.Fragment, u.RawFragment = nil, "", false, "", ""
+		ep.Host = u.String()
 	} else if strings.Contains(ep.Host, "@") { // a URL the parser reads otherwise, such as with a # in the password
 		ep.Host = "(hidden)"
 	}

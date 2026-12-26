@@ -211,8 +211,11 @@ func TestSecretOptions(t *testing.T) {
 		t.Fatal(err)
 	}
 	check(t, log)
-	if !strings.Contains(log, "option type=cifs") {
-		t.Errorf("a plain option is hidden too:\n%s", log)
+	if !strings.Contains(log, "option type=cifs") || !strings.Contains(log, `"type":"(hidden)"`) {
+		t.Errorf("a plain option is hidden in the diff, or shown in the output:\n%s", log)
+	}
+	if strings.Count(log, "]driverOptions: the value is on the docker command line, where other local users can see it in the process list") != 1 {
+		t.Errorf("no argv warning:\n%s", log)
 	}
 	// Only in the daemon: the inspect output and the diff of a later run still hide it.
 	_, log, err = try(t, d, map[string]string{"VOLUMENAME": "data", "LABELS": "x=1", "RECREATE": "never", "DIFF": "true"}, false)
@@ -224,8 +227,23 @@ func TestSecretOptions(t *testing.T) {
 			t.Errorf("the password from inspect is in the line %q", l)
 		}
 	}
-	if !strings.Contains(log, `"o":"(hidden)"`) {
-		t.Errorf("no hidden option in the output:\n%s", log)
+	if !strings.Contains(log, `"o":"(hidden)"`) || strings.Contains(log, "command line") {
+		t.Errorf("no hidden option in the output, or a warning with no create:\n%s", log)
+	}
+	// Any option value, and a label that looks like a credential, is hidden in the output; a URL with a
+	// user part is hidden in the diff too.
+	d = newDaemon(nil)
+	_, log, err = try(t, d, map[string]string{"VOLUMENAME": "web", "DRIVEROPTIONS": "share=https://svc:Zq9pw@storage.example.com/x\nmode=fast",
+		"LABELS": "app=web\nsrc=https://u:Zq9lb@git.example.com", "DIFF": "true"}, false)
+	for _, l := range strings.Split(log, "\n") {
+		if strings.Contains(l, "Zq9") && !strings.HasPrefix(l, "##mz[task.setsecret]https://svc:Zq9pw@") && !strings.HasPrefix(l, "##mz[task.setsecret]https://u:Zq9lb@") {
+			t.Errorf("a credential is in the line %q", l)
+		}
+	}
+	if err != nil || !strings.Contains(log, `"mode":"(hidden)"`) || !strings.Contains(log, `"app":"web"`) ||
+		!strings.Contains(log, "+label src=(hidden)") || !strings.Contains(log, "+option mode=fast") ||
+		strings.Count(log, "]labels: the value is on the docker command line") != 1 {
+		t.Errorf("%v\n%s", err, log)
 	}
 }
 

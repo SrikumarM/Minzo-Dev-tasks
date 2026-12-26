@@ -291,6 +291,26 @@ func TestSettingsHidden(t *testing.T) {
 		!strings.Contains(log, "-env REGION=us") || !strings.Contains(log, "+env REGION=eu") {
 		t.Errorf("log:\n%s", log)
 	}
+	// A credential-like setting given: masked, hidden in the diff (the old value too, so the diff shows no
+	// change), warned of as on the command line.
+	_, log, err = try(t, d, map[string]string{"PLUGINNAME": "rexray/ebs:0.11", "STATE": "enable", "PLUGINOPTIONS": "EBS_SECRETKEY=new-key-1", "DIFF": "true"}, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, l := range strings.Split(log, "\n") {
+		if strings.Contains(l, "hand-set-key") || strings.Contains(l, "new-key-1") && l != "##mz[task.setsecret]new-key-1" {
+			t.Errorf("a key is in the line %q", l)
+		}
+	}
+	if !strings.Contains(log, "##mz[task.setsecret]new-key-1") || !strings.Contains(log, "Changing: set EBS_SECRETKEY") ||
+		strings.Count(log, "]pluginOptions: the value is on the docker command line, where other local users can see it in the process list") != 1 {
+		t.Errorf("log:\n%s", log)
+	}
+	// Args set by hand (docker plugin set p args=...) are hidden in the output too.
+	if out := redact([]byte(`{"Name":"p","Settings":{"Args":["--secret-access-key=hand-set-arg"],"Env":["A=b"]}}`)); strings.Contains(out, "hand-set-arg") ||
+		!strings.Contains(out, `"Args":["(hidden)"]`) {
+		t.Errorf("redact: %s", out)
+	}
 }
 
 func TestErrors(t *testing.T) {

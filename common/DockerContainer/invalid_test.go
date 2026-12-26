@@ -22,6 +22,9 @@ func TestInvalid(t *testing.T) {
 	w := func(kv ...string) map[string]string { return in(append([]string{"LABELS", "app=web"}, kv...)...) }
 	cases := []badCase{
 		{"name missing", w("NAME", ""), "name is required"},
+		{"env value not UTF-8", w("ENV", "K=a\xffb"), "not valid UTF-8"},
+		{"env name not UTF-8", w("ENV", "K\xff=ab"), "not valid UTF-8"},
+		{"command list does not parse", w("COMMAND", `["sh", "-c", "mysql -p"hunter2 app"]`), "check line 1"},
 		{"name spaces", w("NAME", "   "), "name is required"},
 		{"name newline only", w("NAME", "\n"), "name is required"},
 		{"name one character", w("NAME", "a"), "input name"},

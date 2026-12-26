@@ -12,6 +12,7 @@ import (
 	"fmt"
 	"maps"
 	"net/netip"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -183,6 +184,11 @@ func run(r *task.Run, exec docker.ExecFunc) error {
 		}
 	}
 	if !found || recreate {
+		for _, input := range in.onArgv {
+			if !r.CheckOnly {
+				task.Warning(input + ": the value is on the docker command line, where other local users can see it in the process list")
+			}
+		}
 		if _, err := c.Run(r, "create the network "+in.name, cmdrun.Cmd{Argv: createArgs(in)}); err != nil {
 			if recreate {
 				// shortcut: the old network is not made again; the error says what is gone instead.
@@ -234,8 +240,11 @@ func run(r *task.Run, exec docker.ExecFunc) error {
 	return nil
 }
 
-// sensitive says whether a driver option looks like a credential (its key or value names a password, token,
-// secret, key or auth), as DockerContainer judges it: such values are masked, and hidden in the diff and output.
+var userinfo = regexp.MustCompile(`[A-Za-z][A-Za-z0-9+.-]*://[^/?#\s]*@`)
+
+// sensitive says whether a driver option or label looks like a credential (its key or value names a
+// password, token, secret, key or auth, or holds a URL with a user part), as DockerContainer judges it: such
+// options are masked, and such values hidden in the diff and output.
 func sensitive(k, v string) bool {
 	s := strings.ToLower(k + "=" + v)
 	for _, w := range []string{"pass", "secret", "token", "key", "cred", "auth"} {
@@ -243,7 +252,7 @@ func sensitive(k, v string) bool {
 			return true
 		}
 	}
-	return false
+	return userinfo.MatchString(s)
 }
 
 // hidden is the option value as the diff shows it.
@@ -254,7 +263,8 @@ func hidden(k, v string) string {
 	return v
 }
 
-// redact is the inspect JSON, compact, with the credential-like driver and IPAM driver options hidden.
+// redact is the inspect JSON, compact, with every driver and IPAM driver option value and the
+// credential-like label values hidden: the output is readable by every later step.
 func redact(raw json.RawMessage) string {
 	var v map[string]any
 	if json.Unmarshal(raw, &v) != nil {
@@ -264,10 +274,14 @@ func redact(raw json.RawMessage) string {
 	hid := false
 	for _, m := range []any{v["Options"], ipam["Options"]} {
 		opts, _ := m.(map[string]any)
-		for k, o := range opts {
-			if s, _ := o.(string); sensitive(k, s) {
-				opts[k], hid = "(hidden)", true
-			}
+		for k := range opts {
+			opts[k], hid = "(hidden)", true
+		}
+	}
+	labels, _ := v["Labels"].(map[string]any)
+	for k, o := range labels {
+		if s, _ := o.(string); sensitive(k, s) {
+			labels[k], hid = "(hidden)", true
 		}
 	}
 	var b bytes.Buffer
@@ -491,11 +505,7 @@ func describe(n network, members map[string]string) string {
 		m    map[string]string
 	}{{"option", n.Options}, {"label", n.Labels}, {"ipam option", n.IPAM.Options}} {
 		for _, k := range slices.Sorted(maps.Keys(m.m)) {
-			v := m.m[k]
-			if m.what != "label" {
-				v = hidden(k, v)
-			}
-			fmt.Fprintf(&b, "%s %s=%s\n", m.what, k, v)
+			fmt.Fprintf(&b, "%s %s=%s\n", m.what, k, hidden(k, m.m[k]))
 		}
 	}
 	for _, e := range n.IPAM.Config {

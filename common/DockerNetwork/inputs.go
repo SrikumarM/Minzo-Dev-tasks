@@ -3,9 +3,12 @@
 package main
 
 import (
+	"errors"
 	"fmt"
+	"maps"
 	"net/netip"
 	"regexp"
+	"slices"
 	"strings"
 
 	"minzo.dev/plugins/internal/docker"
@@ -34,6 +37,7 @@ type inputs struct {
 	ipam                                               []ipamEntry     // nil: not given
 	connected                                          []string
 	appends, force, diff                               bool
+	onArgv                                             []string // inputs with a credential-like value, which docker network create takes on its command line
 }
 
 // ipamEntry is one address range, as docker network inspect gives it (in IPAM.Config).
@@ -78,11 +82,19 @@ func readInputs() (in inputs, err error) {
 			return in, err
 		}
 	}
-	for _, m := range []map[string]string{in.opts, in.ipamOpts} {
-		for k, v := range m {
-			if sensitive(k, v) {
-				docker.Secret(v)
+	for _, p := range []struct {
+		input string
+		m     map[string]string
+	}{{"driverOptions", in.opts}, {"labels", in.labels}, {"ipamDriverOptions", in.ipamOpts}} {
+		found := false
+		for _, k := range slices.Sorted(maps.Keys(p.m)) {
+			if sensitive(k, p.m[k]) {
+				docker.Secret(p.m[k])
+				found = true
 			}
+		}
+		if found {
+			in.onArgv = append(in.onArgv, p.input)
 		}
 	}
 	in.flags = map[string]bool{}
@@ -129,8 +141,12 @@ func readIpam(v string) ([]ipamEntry, error) {
 		return nil, fmt.Errorf("the input ipamConfig: "+format, a...)
 	}
 	doc, err := yamlite.Parse([]byte(v))
-	if err != nil {
-		return bad("not a YAML or JSON list: %v", err)
+	var e *yamlite.Error
+	switch { // only the line: the parser quotes the text there
+	case errors.As(err, &e):
+		return bad("not a YAML or JSON list: check line %d", e.Line)
+	case err != nil:
+		return bad("not a YAML or JSON list")
 	}
 	items, ok := doc.([]any)
 	if !ok || len(items) == 0 || len(items) > 32 {

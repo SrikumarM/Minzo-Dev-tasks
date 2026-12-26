@@ -3,7 +3,7 @@ id: 2a401be7-a635-446d-83b4-a38d5390cc52
 name: DockerContextInfo
 version: 1.0.0
 friendlyName: Docker context info
-description: List the docker CLI contexts of the agent's user, with each one's daemon address and TLS settings, changing nothing.
+description: List the docker CLI contexts of the agent's user, with each one's daemon address (without its user part or query) and TLS settings, changing nothing.
 category: Utility
 minimumAgentVersion: 1.0.0
 demands: []

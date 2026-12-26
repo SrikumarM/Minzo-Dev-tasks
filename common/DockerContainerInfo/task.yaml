@@ -3,7 +3,7 @@ id: f9641df0-4b7d-4ab3-96ec-ca57481e7734
 name: DockerContainerInfo
 version: 1.0.0
 friendlyName: Docker container info
-description: Read whether a Docker container exists on the agent's Docker daemon and what docker container inspect says about it, changing nothing. Env values and log, storage, volume and network driver options are shown as ***, as they can hold secrets.
+description: Read whether a Docker container exists on the agent's Docker daemon and what docker container inspect says about it, changing nothing. Env values, log, storage, volume and network driver options, the command's arguments (all but the program), the health-check test (all but its first word) and output, and labels that look like a credential are shown as (hidden), as they can hold secrets.
 category: Utility
 minimumAgentVersion: 1.0.0
 demands: []
@@ -30,7 +30,7 @@ inputs:
   - name: caPath
     type: filePath
     label: CA certificate
-    helpMarkDown: The CA certificate that signed the daemon's certificate, as a PEM file on the agent or the PEM text itself.
+    helpMarkDown: The CA certificate that signed the daemon's certificate, as a PEM file on the agent or the PEM text itself. It is used to check the daemon only when validateCerts is true.
   - name: clientCert
     type: filePath
     label: Client certificate

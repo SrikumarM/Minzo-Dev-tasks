@@ -3,7 +3,7 @@ id: 3547e9e9-f716-4cdf-96fe-e5365760fb06
 name: DockerVolumeInfo
 version: 1.0.0
 friendlyName: Docker volume info
-description: Read one Docker volume of the agent's Docker daemon, with its driver, options, labels and mount point, changing nothing.
+description: Read one Docker volume of the agent's Docker daemon, with its driver, options, labels and mount point, changing nothing. Every option value, and each label that looks like a credential, is shown as (hidden), as they can hold secrets.
 category: Utility
 minimumAgentVersion: 1.0.0
 demands: []
@@ -30,7 +30,7 @@ inputs:
   - name: caPath
     type: filePath
     label: CA certificate
-    helpMarkDown: The CA certificate that signed the daemon's certificate, as a PEM file on the agent or the PEM text itself.
+    helpMarkDown: The CA certificate that signed the daemon's certificate, as a PEM file on the agent or the PEM text itself. It is used to check the daemon only when validateCerts is true.
   - name: clientCert
     type: filePath
     label: Client certificate

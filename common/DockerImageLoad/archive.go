@@ -26,6 +26,10 @@ const maxJSON = 8 << 20
 // before index.json in the tar. maxBlob caps each, maxBlobs all of them.
 const maxBlob, maxBlobs = 64 << 10, 8 << 20
 
+// errBadName is in the error of an archive that names an image with text that is not an image name (or an
+// unnamed image with a config that is not a digest): those names would reach the outputs as they are.
+var errBadName = errors.New("not an image name")
+
 // digests are the IDs one image of an archive can have on a daemon: its config digest (the image ID of
 // the classic store) and its index.json manifest digest (the image ID of the containerd store).
 type digests struct{ config, index string }
@@ -100,6 +104,9 @@ func readArchive(p string) (archive, error) {
 			if json.NewDecoder(io.LimitReader(tr, maxJSON)).Decode(&ix) == nil {
 				for _, m := range ix.Manifests {
 					if n := m.Annotations["io.containerd.image.name"]; n != "" {
+						if _, err := imageref.Full("name", n, ""); err != nil {
+							return a, fmt.Errorf("its index.json names %q, which is %w", n, errBadName)
+						}
 						index[imageref.Normal(n)] = m.Digest
 					} else {
 						nameless = append(nameless, m.Digest)
@@ -123,9 +130,15 @@ func readArchive(p string) (archive, error) {
 	for _, e := range manifest {
 		config := "sha256:" + strings.TrimSuffix(path.Base(e.Config), ".json")
 		if len(e.RepoTags) == 0 {
+			if !imageref.IsID(config) {
+				return a, fmt.Errorf("its manifest.json has an image without a name whose config %q is %w or a sha256 digest", e.Config, errBadName)
+			}
 			a.unnamed = append(a.unnamed, digests{config: config, index: byConfig[config]})
 		}
 		for _, t := range e.RepoTags {
+			if _, err := imageref.Full("name", t, ""); err != nil {
+				return a, fmt.Errorf("its manifest.json names %q, which is %w", t, errBadName)
+			}
 			a.names[imageref.Normal(t)] = digests{config: config, index: index[imageref.Normal(t)]}
 		}
 	}

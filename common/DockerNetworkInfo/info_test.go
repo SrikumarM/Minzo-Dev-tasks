@@ -105,17 +105,20 @@ func TestByID(t *testing.T) {
 	}
 }
 
-// A credential in a driver or IPAM driver option never reaches the json output or the result file.
+// A credential in a driver or IPAM driver option, in any form, or in a label never reaches the json output
+// or the result file: every option value is hidden, and labels that look like a credential.
 func TestSecretOptionHidden(t *testing.T) {
 	f := &docker.Fake{Reply: func([]string) (cmdrun.Result, error) {
-		return cmdrun.Result{Stdout: `[{"Name":"web","IPAM":{"Options":{"api-token":"S3cretPw"}},"Options":{"auth":"S3cretPw","mtu":"1400"}}]`}, nil
+		return cmdrun.Result{Stdout: `[{"Name":"web","IPAM":{"Options":{"api-token":"S3cretPw","ipam.url":"https://u:S3cretPw@ipam.example.com"}},` +
+			`"Options":{"auth":"S3cretPw","mtu":"1400","peer":"S3cretPw"},"Labels":{"app":"web","db.password":"S3cretPw"}}]`}, nil
 	}}
 	log, err := try(t, f, map[string]string{"NAME": "web"})
 	if err != nil {
 		t.Fatal(err)
 	}
 	b, err := os.ReadFile(output(log, "resultFile"))
-	if err != nil || strings.Contains(log, "S3cretPw") || strings.Contains(string(b), "S3cretPw") || !strings.Contains(string(b), `"mtu":"1400"`) {
-		t.Errorf("password leaked or option lost: %v\n%s\n%s", err, log, b)
+	if err != nil || strings.Contains(log, "S3cretPw") || strings.Contains(string(b), "S3cretPw") || !strings.Contains(string(b), `"mtu":"(hidden)"`) ||
+		!strings.Contains(string(b), `"app":"web"`) {
+		t.Errorf("password leaked or label lost: %v\n%s\n%s", err, log, b)
 	}
 }

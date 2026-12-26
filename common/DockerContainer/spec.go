@@ -8,10 +8,12 @@ import (
 	"fmt"
 	"maps"
 	"os"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"minzo.dev/plugins/internal/docker"
 	"minzo.dev/plugins/internal/task"
@@ -42,6 +44,29 @@ type spec struct {
 	stopTimeout                  string
 	removalWait, healthyWait     time.Duration
 	showDiff                     bool
+	argv, warned                 map[string]bool // inputs with a credential-like value on the command line; warned of
+}
+
+// onArgv notes that the input has a credential-like value that goes on the docker command line.
+func (s *spec) onArgv(input string) {
+	if s.argv == nil {
+		s.argv = map[string]bool{}
+	}
+	s.argv[input] = true
+}
+
+// warnArgv warns, once per input, of the inputs given (noted by onArgv) whose credential-like value goes on
+// the command line of a docker command that runs now: the CLI has no other way to take them.
+func (s *spec) warnArgv(inputs ...string) {
+	for _, in := range inputs {
+		if s.argv[in] && !s.warned[in] {
+			if s.warned == nil {
+				s.warned = map[string]bool{}
+			}
+			s.warned[in] = true
+			task.Warning(in + ": the value is on the docker command line, where other local users can see it in the process list")
+		}
+	}
 }
 
 // comparable are the comparisons keys: every input compared with the container, plus image and *.
@@ -397,8 +422,8 @@ func (s *spec) options() error {
 			continue
 		}
 		it := &item{key: o.name, want: m, cur: pathMap(o.path)}
-		if o.name != "labels" {
-			maskOpts(m)
+		if maskOpts(m) {
+			s.onArgv(o.name)
 		}
 		for _, k := range slices.Sorted(maps.Keys(m)) {
 			it.flags = append(it.flags, o.flag+"="+k+"="+m[k])
@@ -431,7 +456,7 @@ func readEnv() (map[string]string, error) {
 			return nil, nil
 		}
 		maskAll(env)
-		return env, nil
+		return env, checkUTF8(env)
 	}
 	if err := oneLine("envFile", file); err != nil {
 		return nil, err
@@ -466,7 +491,18 @@ func readEnv() (map[string]string, error) {
 	}
 	maps.Copy(all, env)
 	maskAll(all)
-	return all, nil
+	return all, checkUTF8(all)
+}
+
+// checkUTF8 refuses an env name or value that is not valid UTF-8: the docker CLI would refuse the env file
+// with an error that spells the value out.
+func checkUTF8(env map[string]string) error {
+	for _, k := range slices.Sorted(maps.Keys(env)) {
+		if !utf8.ValidString(k + env[k]) {
+			return fmt.Errorf("the input env or envFile has the variable %q, whose name or value is not valid UTF-8", k)
+		}
+	}
+	return nil
 }
 
 // maskAll masks every env value of 4 or more characters in the step log: any of them may come from a secret
@@ -488,8 +524,11 @@ func envFileText(env map[string]string) []byte {
 	return b.Bytes()
 }
 
+var userinfo = regexp.MustCompile(`[A-Za-z][A-Za-z0-9+.-]*://[^/?#\s]*@`)
+
 // sensitive says whether an option value looks like a credential (a key or value naming a password,
-// token, secret, key or auth): such values are masked, and hidden in the diff and the container output.
+// token, secret, key or auth, or a URL with a user part): such values are masked, and hidden in the diff
+// and the container output.
 func sensitive(k, v string) bool {
 	s := strings.ToLower(k + "=" + v)
 	for _, w := range []string{"pass", "secret", "token", "key", "cred", "auth"} {
@@ -497,14 +536,18 @@ func sensitive(k, v string) bool {
 			return true
 		}
 	}
-	return false
+	return userinfo.MatchString(s)
 }
 
-// maskOpts masks the credential-like values of a driver or log option map in the step log.
-func maskOpts(m map[string]string) {
+// maskOpts masks the credential-like values of a driver or log option map in the step log, and says
+// whether there was one.
+func maskOpts(m map[string]string) bool {
+	found := false
 	for _, k := range slices.Sorted(maps.Keys(m)) {
 		if sensitive(k, m[k]) {
 			docker.Secret(m[k])
+			found = true
 		}
 	}
+	return found
 }

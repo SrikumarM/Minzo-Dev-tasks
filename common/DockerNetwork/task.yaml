@@ -28,11 +28,11 @@ inputs:
   - name: driverOptions
     type: multiLine
     label: Driver options
-    helpMarkDown: One key=value per line for the driver, such as com.docker.network.bridge.name=br-web. Only the keys given are compared with an existing network. A value whose key or value names a password, token, secret, key or auth is masked in the log and shown as (hidden) in the diff and the network output, but reaches the docker command line.
+    helpMarkDown: One key=value per line for the driver, such as com.docker.network.bridge.name=br-web. Only the keys given are compared with an existing network. A value whose key or value names a password, token, secret, key or auth, or holds a URL with a user part, is masked in the log and shown as (hidden) in the diff, but reaches the docker command line, where other local users can see it in the process list (the step warns of it). The network output shows every option value as (hidden).
   - name: labels
     type: multiLine
     label: Labels
-    helpMarkDown: One key=value per line. Only the keys given are compared with an existing network.
+    helpMarkDown: One key=value per line. Only the keys given are compared with an existing network. A label that looks like a credential, as for driverOptions, is masked in the log and shown as (hidden) in the diff and the network output, but it reaches the docker command line, where other local users can see it in the process list (the step warns of it).
   - name: ipamDriver
     type: string
     label: Address driver
@@ -40,7 +40,7 @@ inputs:
   - name: ipamDriverOptions
     type: multiLine
     label: Address driver options
-    helpMarkDown: One key=value per line for the address driver. Only the keys given are compared. Credential-like values are masked and hidden as for driverOptions.
+    helpMarkDown: One key=value per line for the address driver. Only the keys given are compared. Credential-like values are masked, hidden and warned of as for driverOptions.
   - name: ipamConfig
     type: multiLine
     label: Address ranges
@@ -112,7 +112,7 @@ inputs:
   - name: caPath
     type: filePath
     label: CA certificate
-    helpMarkDown: The CA certificate that signed the daemon's certificate, as a PEM file on the agent or the PEM text itself.
+    helpMarkDown: The CA certificate that signed the daemon's certificate, as a PEM file on the agent or the PEM text itself. It is used to check the daemon only when validateCerts is true.
   - name: clientCert
     type: filePath
     label: Client certificate

@@ -6,6 +6,8 @@ package main
 import (
 	"encoding/json"
 	"fmt"
+	"net"
+	"net/url"
 	"os"
 	"path/filepath"
 	"strings"
@@ -60,6 +62,11 @@ func run(r *task.Run, exec docker.ExecFunc) error {
 		return err
 	}
 	defer c.Close()
+	if lg != nil {
+		if err := plainTCP(); err != nil {
+			return err
+		}
+	}
 
 	before, raw, found, err := imageref.Inspect(c, ref)
 	if err != nil {
@@ -158,6 +165,37 @@ func connection(ref string) (*login, error) {
 		return nil, fmt.Errorf("the image %s is on the registry %s, not on %s of the registry connection", ref, reg, host)
 	}
 	return &login{server: host, user: user, pass: pass}, nil
+}
+
+// plainTCP fails when the daemon is reached over the network without TLS: docker login and the pull send
+// the registry password to it in clear text. A loopback host is fine. Call it after docker.Open checked
+// the TLS inputs.
+func plainTCP() error {
+	h, where := task.Input("dockerHost"), "the input dockerHost"
+	if h == "" {
+		h, where = strings.TrimSpace(os.Getenv("DOCKER_HOST")), "DOCKER_HOST on the agent"
+	}
+	low := strings.ToLower(h)
+	if h == "" || strings.HasPrefix(low, "unix://") || strings.HasPrefix(low, "npipe://") || os.Getenv("DOCKER_TLS_VERIFY") != "" {
+		return nil
+	}
+	for _, k := range []string{"tls", "validateCerts"} {
+		if on, _, _ := task.Bool(k); on {
+			return nil
+		}
+	}
+	if task.Input("caPath") != "" || task.Input("clientCert") != "" {
+		return nil
+	}
+	if !strings.Contains(h, "://") { // the docker CLI takes a bare host:port as tcp
+		h = "tcp://" + h
+	}
+	if u, err := url.Parse(h); err == nil {
+		if n := u.Hostname(); strings.EqualFold(n, "localhost") || net.ParseIP(n).IsLoopback() {
+			return nil
+		}
+	}
+	return fmt.Errorf("%s names a network daemon without TLS, and the sign-in of the input registry would send its password there in clear text: set tls or validateCerts (with caPath, clientCert and clientKey as the daemon needs)", where)
 }
 
 // signIn signs in to the registry in a docker config folder of the step's own, and returns the
