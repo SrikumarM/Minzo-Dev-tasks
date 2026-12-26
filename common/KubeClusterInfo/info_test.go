@@ -25,7 +25,7 @@ var replies = map[string]string{
 	"get --raw=/apis/apps/v1":        `{"groupVersion":"apps/v1","resources":[{"name":"deployments","singularName":"deployment","namespaced":true,"kind":"Deployment","shortNames":["deploy"],"categories":["all"]}]}`,
 	"get --raw=/apis/autoscaling/v2": `{"resources":[{"name":"horizontalpodautoscalers","singularName":"horizontalpodautoscaler","namespaced":true,"kind":"HorizontalPodAutoscaler"}]}`,
 	"get --raw=/apis/autoscaling/v1": `{"resources":[{"name":"horizontalpodautoscalers","singularName":"horizontalpodautoscaler","namespaced":true,"kind":"HorizontalPodAutoscaler"}]}`,
-	"config view --minify -o json":   `{"clusters":[{"name":"default","cluster":{"server":"https://127.0.0.1:6443","proxy-url":"http://u:pw-secret@proxy:3128","certificate-authority-data":"DATA+OMITTED"}}],"users":[{"name":"default","user":{"token":"REDACTED"}}]}`,
+	"config view --minify -o json":   `{"clusters":[{"name":"default","cluster":{"server":"https://127.0.0.1:6443","proxy-url":"http://u:pw-secret@proxy:3128/?key=q-secret","certificate-authority-data":"DATA+OMITTED"}}],"users":[{"name":"default","user":{"token":"REDACTED"}}]}`,
 }
 
 func fake() *kube.Fake {
@@ -107,8 +107,8 @@ func TestRun(t *testing.T) {
 	if _, ok := res.Apis["metrics.k8s.io/v1beta1"]; ok {
 		t.Error("a failed group is in the result")
 	}
-	if strings.Contains(string(data), "REDACTED") || strings.Contains(string(data), "OMITTED") || strings.Contains(string(data), "pw-secret") ||
-		res.Connection["server"] != "https://127.0.0.1:6443" || res.Connection["proxy-url"] != "http://u:xxxxx@proxy:3128" {
+	if strings.Contains(string(data), "REDACTED") || strings.Contains(string(data), "OMITTED") || strings.Contains(string(data), "secret") ||
+		res.Connection["server"] != "https://127.0.0.1:6443" || res.Connection["proxy-url"] != "http://proxy:3128/" {
 		t.Errorf("connection: %v", res.Connection)
 	}
 	if !strings.Contains(string(res.Version.Server), `"platform":"linux/amd64"`) {
@@ -116,6 +116,24 @@ func TestRun(t *testing.T) {
 	}
 	if output(log, "json") == "" {
 		t.Error("no json output for a small result")
+	}
+}
+
+// A credential in a URL can be the user name or the query, not only the password.
+func TestBare(t *testing.T) {
+	for in, want := range map[string]string{
+		"http://tok-secret@proxy:3128":           "http://proxy:3128",
+		"https://u:pw-secret@h:6443/k8s?x=1#f":   "https://h:6443/k8s",
+		"https://h:6443?access_token=tok-secret": "https://h:6443",
+		"socks5://tok-secret@proxy:1080":         "socks5://proxy:1080",
+		"u:pw-secret@proxy:3128":                 "",
+		"https://u:pw%zz@h":                      "",
+		"https://10.0.0.1:6443":                  "https://10.0.0.1:6443",
+		"host:6443":                              "host:6443",
+	} {
+		if got := bare(in); got != want {
+			t.Errorf("bare(%q) = %q, want %q", in, got, want)
+		}
 	}
 }
 

@@ -42,7 +42,7 @@ func FuzzInputs(f *testing.F) {
 		if (!dnsLabel.MatchString(strings.TrimSpace(ns)) || !dnsSubdomain.MatchString(strings.TrimSpace(pod))) && len(c.f.Calls) > 0 {
 			t.Fatalf("bad names %q %q reached kubectl: %q", ns, pod, c.f.Calls)
 		}
-		if err == nil && !checkOnly && len(c.f.Changes) != 1 {
+		if err == nil && !checkOnly && len(c.f.Changes) != map[bool]int{false: 1, true: 2}[in["CONTENT"] != "" && !useLocal] {
 			t.Fatalf("a good run made %d copies", len(c.f.Changes))
 		}
 	})

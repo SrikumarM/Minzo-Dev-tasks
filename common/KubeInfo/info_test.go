@@ -326,14 +326,50 @@ func TestSecretHidden(t *testing.T) {
 	if !strings.Contains(log, `\"password\":\"(hidden)\"`) && !strings.Contains(log, `"password":"(hidden)"`) {
 		t.Errorf("key names should stay, values hidden:\n%s", log)
 	}
-	// One object by name, with metadataOnly: kubectl's copy of the applied object, values and all, goes too.
+	// One object by name, with metadataOnly: every annotation value goes too, as kubectl and other tools keep
+	// their copy of the applied object, values and all, there; the annotation keys stay.
 	one := `{"apiVersion":"v1","kind":"Secret","metadata":{"name":"db","annotations":{"kubectl.kubernetes.io/last-applied-configuration":` +
-		`"{\"data\":{\"password\":\"czNjcmV0\"}}","keep":"me"}},"data":{"password":"czNjcmV0"}}`
+		`"{\"data\":{\"password\":\"czNjcmV0\"}}","kapp.k14s.io/original":"{\"data\":{\"password\":\"czNjcmV0\"}}","keep":"me"}},"data":{"password":"czNjcmV0"}}`
 	for _, meta := range []string{"false", "true"} {
 		log, _, err := try(t, newStub(reply{out: one}), map[string]string{"KIND": "Secret", "NAME": "db", "METADATAONLY": meta})
 		data, _ := os.ReadFile(output(log, "resultFile"))
-		if err != nil || strings.Contains(log+string(data), "czNjcmV0") || !strings.Contains(string(data), `"keep":"me"`) {
+		if err != nil || strings.Contains(log+string(data), "czNjcmV0") || strings.Contains(string(data), `"me"`) ||
+			!strings.Contains(string(data), `"kapp.k14s.io/original":"(hidden)"`) || !strings.Contains(string(data), `"keep":"(hidden)"`) {
 			t.Errorf("metadataOnly %s: %v\n%s\n%s", meta, err, log, data)
 		}
+	}
+}
+
+// Env values, args and the command after its program can hold credentials in any kind, as can kubectl's
+// last-applied copy; other annotations, names and the program stay.
+func TestCommandsHidden(t *testing.T) {
+	dep := `{"apiVersion":"apps/v1","kind":"Deployment","metadata":{"name":"web","annotations":{"kubectl.kubernetes.io/last-applied-configuration":"tok-secret","keep":"me"}},` +
+		`"spec":{"template":{"spec":{"initContainers":[{"name":"i","command":["/bin/init","--token=tok-secret"]}],"containers":[{"name":"a",` +
+		`"command":["/app"],"args":["--password","tok-secret"],"env":[{"name":"DB_PW","value":"tok-secret"},{"name":"REF","valueFrom":{"secretKeyRef":{"name":"db","key":"pw"}}}],` +
+		`"livenessProbe":{"exec":{"command":["sh","-c","curl -u admin:tok-secret localhost"]}}}],` +
+		`"volumes":[{"name":"v","csi":{"driver":"smb.csi.k8s.io","volumeAttributes":{"source":"tok-secret"}}},{"name":"f","flexVolume":{"driver":"x","options":{"token":"tok-secret"}}}]}}}}`
+	log, _, err := try(t, newStub(reply{out: dep}), map[string]string{"KIND": "Deployment", "APIVERSION": "apps/v1", "NAME": "web"})
+	data, _ := os.ReadFile(output(log, "resultFile"))
+	got := string(data)
+	if err != nil || strings.Contains(log+got, "tok-secret") {
+		t.Errorf("a credential reached the output: %v\n%s", err, got)
+	}
+	for _, want := range []string{`"keep":"me"`, `"command":["/bin/init","(hidden)"]`, `"command":["/app"]`, `"args":["(hidden)","(hidden)"]`,
+		`{"name":"DB_PW","value":"(hidden)"}`, `"secretKeyRef":{"key":"pw","name":"db"}`, `"command":["sh","(hidden)","(hidden)"]`,
+		`"kubectl.kubernetes.io/last-applied-configuration":"(hidden)"`, `"driver":"smb.csi.k8s.io","volumeAttributes":{"source":"(hidden)"}`,
+		`"options":{"token":"(hidden)"}`} {
+		if !strings.Contains(got, want) {
+			t.Errorf("no %s in\n%s", want, got)
+		}
+	}
+	// Volume driver options of a StorageClass: parameters and the value after = of mount options.
+	sc := `{"apiVersion":"storage.k8s.io/v1","kind":"StorageClass","metadata":{"name":"smb"},"provisioner":"smb.csi.k8s.io",` +
+		`"parameters":{"csi.storage.k8s.io/node-stage-secret-name":"tok-secret"},"mountOptions":["dir_mode=0777","password=tok-secret","nobrl"]}`
+	log, _, err = try(t, newStub(reply{out: sc}), map[string]string{"KIND": "StorageClass", "APIVERSION": "storage.k8s.io/v1", "NAME": "smb"})
+	data, _ = os.ReadFile(output(log, "resultFile"))
+	if got = string(data); err != nil || strings.Contains(log+got, "tok-secret") || !strings.Contains(got, `"provisioner":"smb.csi.k8s.io"`) ||
+		!strings.Contains(got, `"parameters":{"csi.storage.k8s.io/node-stage-secret-name":"(hidden)"}`) ||
+		!strings.Contains(got, `"mountOptions":["dir_mode=(hidden)","password=(hidden)","nobrl"]`) {
+		t.Errorf("storage class: %v\n%s", err, got)
 	}
 }

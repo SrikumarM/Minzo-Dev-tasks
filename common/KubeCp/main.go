@@ -90,6 +90,9 @@ func run(r *task.Run, exec kube.ExecFunc) error {
 		return errors.New("the input content cannot go with localPath")
 	case content != "" && state == "from_pod":
 		return errors.New("the input content works only with state to_pod")
+	case content != "" && strings.HasSuffix(remote, "/"):
+		// kubectl would write the file without the /, and the chmod of remotePath after it would fail.
+		return fmt.Errorf("the input remotePath %q ends with /: with content give the path of the file", remote)
 	case local == "" && state == "from_pod":
 		return errors.New("the input localPath is required when state is from_pod")
 	case local == "" && content == "":
@@ -202,7 +205,7 @@ func run(r *task.Run, exec kube.ExecFunc) error {
 		if err != nil {
 			return err
 		}
-		// The temp file is 0600: it arrives 0600 but owned by the container's user, not the agent's uid.
+		// The temp file is 0600, owned in the container by the container's user, not the agent's uid.
 		cmd.Dir = filepath.Dir(f)
 		cmd.Argv = append(cmd.Argv, "--no-preserve=true", "."+string(filepath.Separator)+"content", podName+":"+remote)
 		what = fmt.Sprintf("write %d bytes of content to %s", len(content), target)
@@ -217,11 +220,17 @@ func run(r *task.Run, exec kube.ExecFunc) error {
 		cmd.Argv = append(cmd.Argv, src, podName+":"+remote)
 		what = "copy " + local + " to " + target
 	}
-	if state == "to_pod" {
-		cmd.Timeout = time.Duration(timeout) * time.Second
-	}
+	// Also from_pod: a hostile container could stream data until the agent's disk is full.
+	cmd.Timeout = time.Duration(timeout) * time.Second
 	if _, err := c.KubectlRun(r, what, cmd); err != nil {
 		return err
+	}
+	if content != "" {
+		// On Windows the temp file's 0600 does not reach the tar header, so the mode is set in the container.
+		chmod := cmdrun.Cmd{Argv: []string{"exec", "--namespace=" + ns, podName, "--container=" + container, "--", "chmod", "600", remote}}
+		if _, err := c.KubectlRun(r, "make "+target+" readable by its owner only", chmod); err != nil {
+			return fmt.Errorf("the content was written, but its mode was not set to 0600: %w", err)
+		}
 	}
 	task.SetOutput("result", what)
 	return nil

@@ -57,6 +57,7 @@ func TestInvalid(t *testing.T) {
 		{"neither local nor content", w("LOCALPATH", ""), "localPath or content is required"},
 		{"content and localPath", w("CONTENT", "x"), "content cannot go with localPath"},
 		{"content from pod", w("LOCALPATH", "", "CONTENT", "x", "STATE", "from_pod"), "content works only with state to_pod"},
+		{"content to a path ending in /", w("LOCALPATH", "", "CONTENT", "x", "REMOTEPATH", "/tmp/new/"), "ends with /"},
 		{"from pod without localPath", w("LOCALPATH", "", "STATE", "from_pod"), "localPath is required when state is from_pod"},
 		{"localPath missing file", w("LOCALPATH", filepath.Join(dir, "nope")), "input localPath"},
 		{"localPath relative missing", w("LOCALPATH", "nope.txt"), "input localPath"},

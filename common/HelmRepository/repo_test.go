@@ -170,11 +170,37 @@ func TestErrors(t *testing.T) {
 	// A repository added with a login in its URL: the password reaches neither the error nor the log.
 	h = newHelm(entry{"stable", "https://bob:hunter2@old"})
 	if _, log, err := try(t, h, map[string]string{"REPONAME": "stable", "REPOURL": "https://new"}, false); err == nil ||
-		strings.Contains(err.Error(), "hunter2") || !strings.Contains(err.Error(), "https://bob:xxxxx@old") || strings.Contains(log, "hunter2") {
+		strings.Contains(err.Error(), "hunter2") || !strings.Contains(err.Error(), "points to https://old,") || strings.Contains(log, "hunter2") {
 		t.Errorf("stored login: %v\n%s", err, log)
 	}
 	if _, log, _ := try(t, h, map[string]string{"REPONAME": "stable", "REPOURL": "https://new", "FORCEUPDATE": "true"}, false); strings.Contains(log, "hunter2") {
 		t.Errorf("stored login logged:\n%s", log)
+	}
+	// A token as the user name, or in the query, is a credential too: neither reaches the error nor the log.
+	h = newHelm(entry{"stable", "https://ghp_tok3n@old/charts?access_token=qtok3n"})
+	if _, log, err := try(t, h, map[string]string{"REPONAME": "stable", "REPOURL": "https://new"}, false); err == nil ||
+		strings.Contains(err.Error()+log, "tok3n") || !strings.Contains(err.Error(), "points to https://old/charts,") {
+		t.Errorf("stored token: %v\n%s", err, log)
+	}
+	if _, log, _ := try(t, h, map[string]string{"REPONAME": "stable", "REPOURL": "https://new", "FORCEUPDATE": "true"}, false); strings.Contains(log, "tok3n") {
+		t.Errorf("stored token logged:\n%s", log)
+	}
+	// A login over plain http is refused, except to this machine; removing such a repository still works.
+	h = newHelm()
+	login := map[string]string{"REPONAME": "priv", "REPOURL": "http://charts.example.com", "REPOUSERNAME": "bob", "REPOPASSWORD": "pw"}
+	if _, _, err := try(t, h, login, false); err == nil || !strings.Contains(err.Error(), "need an https repoUrl") || len(h.f.Calls) != 0 {
+		t.Errorf("login over http: %v %q", err, h.f.Calls)
+	}
+	for _, u := range []string{"http://localhost:8879", "http://127.0.0.1:8879/charts", "http://[::1]:8879"} {
+		login["REPOURL"] = u
+		if r, _, err := try(t, newHelm(), login, false); err != nil || !r.Changed {
+			t.Errorf("login over loopback %s: %v", u, err)
+		}
+	}
+	login["REPOURL"], login["REPOSTATE"] = "http://charts.example.com", "absent"
+	h = newHelm(entry{"priv", "http://charts.example.com"})
+	if r, _, err := try(t, h, login, false); err != nil || !r.Changed {
+		t.Errorf("absent over http: %v", err)
 	}
 	h = newHelm(entry{"stable", "https://old"})
 	h.f.Reply = func([]string) (cmdrun.Result, error) {

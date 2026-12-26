@@ -25,6 +25,7 @@ type cluster struct {
 	paths      map[string]string
 	copied     string // the content file as kubectl found it
 	copiedMode os.FileMode
+	copiedDir  string // the folder kubectl ran in for that copy
 	f          kube.Fake
 }
 
@@ -46,7 +47,10 @@ func (c *cluster) reply(argv []string) (cmdrun.Result, error) {
 		}
 		b, _ := json.Marshal(map[string]any{"kind": "Pod", "spec": map[string]any{"containers": ks}})
 		return cmdrun.Result{Stdout: string(b)}, nil
-	case "exec": // kubectl exec --namespace=ns1 p1 --container=x -- test -e|-d|-L path
+	case "exec": // kubectl exec --namespace=ns1 p1 --container=x -- test -e|-d|-L path, or -- chmod 600 path
+		if argv[6] == "chmod" {
+			return cmdrun.Result{}, nil
+		}
 		kind, ok := c.paths[argv[8]]
 		if ok && (argv[7] == "-e" || argv[7] == "-d" && kind == "dir" || argv[7] == "-L" && kind == "link") {
 			return cmdrun.Result{}, nil
@@ -54,6 +58,7 @@ func (c *cluster) reply(argv []string) (cmdrun.Result, error) {
 		return cmdrun.Result{RC: 1, Stderr: "command terminated with exit code 1"}, errors.New("exit 1")
 	case "cp":
 		if strings.Contains(strings.Join(argv, " "), "./content") || strings.Contains(strings.Join(argv, " "), `.\content`) {
+			c.copiedDir = c.f.Last.Dir
 			p := filepath.Join(c.f.Last.Dir, "content")
 			b, _ := os.ReadFile(p)
 			fi, _ := os.Stat(p)
@@ -108,7 +113,11 @@ func TestRun(t *testing.T) {
 		{"no preserve", map[string]string{"LOCALPATH": file, "REMOTEPATH": "/tmp/", "NOPRESERVE": "true", "COPYTIMEOUT": "60"},
 			"kubectl cp --namespace=ns1 --container=app --no-preserve=true ." + sep + "f.txt p1:/tmp/", dir, 60 * time.Second},
 		{"from pod", map[string]string{"STATE": "from_pod", "LOCALPATH": filepath.Join(dir, "got.conf"), "REMOTEPATH": "/etc/app.conf", "NOPRESERVE": "true"},
+			"kubectl cp --namespace=ns1 --container=app p1:/etc/app.conf ." + sep + "got.conf", dir, 300 * time.Second},
+		{"from pod, no limit", map[string]string{"STATE": "from_pod", "LOCALPATH": filepath.Join(dir, "got.conf"), "REMOTEPATH": "/etc/app.conf", "COPYTIMEOUT": "0"},
 			"kubectl cp --namespace=ns1 --container=app p1:/etc/app.conf ." + sep + "got.conf", dir, 0},
+		{"from pod, 30 s", map[string]string{"STATE": "from_pod", "LOCALPATH": filepath.Join(dir, "got.conf"), "REMOTEPATH": "/etc/app.conf", "COPYTIMEOUT": "30"},
+			"kubectl cp --namespace=ns1 --container=app p1:/etc/app.conf ." + sep + "got.conf", dir, 30 * time.Second},
 		{"named container", map[string]string{"LOCALPATH": file, "REMOTEPATH": "/tmp/f.txt", "CONTAINER": "app"},
 			"kubectl cp --namespace=ns1 --container=app ." + sep + "f.txt p1:/tmp/f.txt", dir, 300 * time.Second},
 	}
@@ -152,15 +161,36 @@ func TestContent(t *testing.T) {
 	if c.copied != content || c.copiedMode != 0o600 && filepath.Separator == '/' {
 		t.Errorf("kubectl found %q mode %v", c.copied, c.copiedMode)
 	}
-	want := "kubectl cp --namespace=ns1 --container=app --no-preserve=true ." + string(filepath.Separator) + "content p1:/tmp/app.yaml"
-	if len(c.f.Changes) != 1 || c.f.Changes[0] != want {
+	// The mode is set in the container too: from a Windows agent the tar header would say 0666.
+	want := []string{"kubectl cp --namespace=ns1 --container=app --no-preserve=true ." + string(filepath.Separator) + "content p1:/tmp/app.yaml",
+		"kubectl exec --namespace=ns1 p1 --container=app -- chmod 600 /tmp/app.yaml"}
+	if strings.Join(c.f.Changes, "|") != strings.Join(want, "|") {
 		t.Errorf("changes %q, want %q", c.f.Changes, want)
+	}
+	if c.f.Last.Timeout != 0 {
+		t.Errorf("the chmod has the copy's timeout %v", c.f.Last.Timeout)
+	}
+	// checkOnly copies nothing and sets no mode.
+	c = newCluster("app")
+	if r, log, err := try(t, c, in, true); err != nil || !r.Changed || len(c.f.Changes) != 0 || !strings.Contains(log, "Would make ns1/p1:/tmp/app.yaml readable") {
+		t.Errorf("checkOnly: %v %q\n%s", err, c.f.Changes, log)
+	}
+	// A failed chmod fails the step and says the content is there.
+	c = newCluster("app")
+	c.f.Reply = func(argv []string) (cmdrun.Result, error) {
+		if argv[1] == "exec" && argv[6] == "chmod" {
+			return cmdrun.Result{RC: 1, Stderr: "chmod: Operation not permitted"}, errors.New("exit 1")
+		}
+		return c.reply(argv)
+	}
+	if _, _, err := try(t, c, in, false); err == nil || !strings.Contains(err.Error(), "content was written, but its mode") {
+		t.Errorf("chmod fails: %v", err)
 	}
 	if strings.Contains(log, "secret-value") || strings.Contains(strings.Join(c.f.Calls, " "), "secret-value") {
 		t.Errorf("the content reached the log or argv:\n%s", log)
 	}
-	if _, err := os.Stat(c.f.Last.Dir); !os.IsNotExist(err) {
-		t.Errorf("the temp folder %s is still there: %v", c.f.Last.Dir, err)
+	if _, err := os.Stat(c.copiedDir); c.copiedDir == "" || !os.IsNotExist(err) {
+		t.Errorf("the temp folder %q is still there: %v", c.copiedDir, err)
 	}
 	// A folder as remotePath would get the temp file's name: refused before any change.
 	c = newCluster("app")

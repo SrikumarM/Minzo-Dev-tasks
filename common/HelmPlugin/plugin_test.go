@@ -161,6 +161,22 @@ func TestRun(t *testing.T) {
 
 func must(res cmdrun.Result, _ error) cmdrun.Result { return res }
 
+// Plain http reaches only this machine, where no one on the network can swap the plugin.
+func TestHTTPLoopback(t *testing.T) {
+	for _, u := range []string{"http://localhost:8080/diff.tgz", "http://127.0.0.1/diff.tgz", "http://[::1]:8080/diff.tgz"} {
+		h := newHelm(nil)
+		if r, _, err := try(t, h, map[string]string{"PLUGINPATH": u, "PLUGINNAME": "diff"}, true); err != nil || !r.Changed {
+			t.Errorf("%s: %v", u, err)
+		}
+	}
+	// absent installs nothing, so an http path left in the inputs does not stop the removal.
+	h := newHelm(map[string]string{"diff": "3.9.11"})
+	if r, _, err := try(t, h, map[string]string{"STATE": "absent", "PLUGINNAME": "diff", "PLUGINPATH": "http://plugins.example.com/diff.tgz"}, false); err != nil ||
+		!r.Changed || len(h.installed) != 0 {
+		t.Errorf("absent with an http path: %v %v", err, h.installed)
+	}
+}
+
 func TestCheckOnlyNothingToDo(t *testing.T) {
 	for _, in := range []map[string]string{{"PLUGINPATH": diffURL, "PLUGINNAME": "diff"}, {"STATE": "absent", "PLUGINNAME": "secrets"}} {
 		h := newHelm(map[string]string{"diff": "3.9.11"})

@@ -29,7 +29,7 @@ inputs:
   - name: repoUsername
     type: string
     label: User name
-    helpMarkDown: The user name for a repository (with repoUrl) or an oci:// registry that needs a login. Goes with repoPassword.
+    helpMarkDown: The user name for a repository (with repoUrl) or an oci:// registry that needs a login. Goes with repoPassword. A login needs an https repoUrl and cannot go with plainHttp, as helm would send it unencrypted, except to this machine (such as http://localhost).
   - name: repoPassword
     type: string
     label: Password
@@ -65,7 +65,7 @@ inputs:
     type: filePath
     label: Destination folder
     required: true
-    helpMarkDown: The absolute folder path on the agent to put the chart in; it is made when missing.
+    helpMarkDown: The absolute folder path on the agent to put the chart in; it is made when missing. Only the chart goes there, as name-version.tgz (or its unpacked folder) with its .prov, whatever names helm or the repository give; other files helm leaves are dropped. The chart name the repository reports must be the one chartRef asks for (not checked for the URL of a .tgz).
   - name: untarChart
     type: boolean
     label: Unpack
@@ -89,7 +89,7 @@ inputs:
     type: boolean
     label: Force
     default: false
-    helpMarkDown: True downloads the chart even when that version is already there, and replaces an unpacked folder of the same chart.
+    helpMarkDown: True downloads the chart even when that version is already there, and replaces its .tgz or an unpacked folder of the same chart. False never replaces a file; a .tgz of that name that holds something else, misses its .prov or fails helm verify fails the step.
   - name: checkOnly
     type: boolean
     label: Check only

@@ -8,6 +8,7 @@ import (
 	"compress/gzip"
 	"errors"
 	"io"
+	"maps"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -201,7 +202,7 @@ func TestRun(t *testing.T) {
 		{"repoUrl", map[string]string{"CHARTREF": "web", "REPOURL": "https://charts.example.com"}, false, "web-0.2.0.tgz", "repo show"},
 		{"oci", map[string]string{"CHARTREF": "oci://r.example.com/charts/web", "CHARTVERSION": "0.2.0"}, false, "web-0.2.0.tgz", ""},
 		{"tgz URL", map[string]string{"CHARTREF": "https://charts.example.com/web-0.2.0.tgz"}, false, "web-0.2.0.tgz", "show"},
-		{"tgz URL of another name", map[string]string{"CHARTREF": "https://charts.example.com/latest.tgz"}, false, "latest.tgz", "show"},
+		{"tgz URL of another name", map[string]string{"CHARTREF": "https://charts.example.com/latest.tgz"}, false, "web-0.2.0.tgz", "show"},
 		{"tgz URL, untar", map[string]string{"CHARTREF": "https://charts.example.com/latest.tgz", "UNTARCHART": "true"}, false, "web/", "show"},
 		{"version with v", map[string]string{"CHARTREF": "stable/cm", "CHARTVERSION": "v1.0.0"}, false, "cm-v1.0.0.tgz", ""},
 		{"version with v given without", map[string]string{"CHARTREF": "stable/cm", "CHARTVERSION": "1.0.0", "UNTARCHART": "true"}, false, "cm/", ""},
@@ -327,22 +328,38 @@ func TestReplaceAndRefuse(t *testing.T) {
 	if _, _, err := try(t, h, in, false); err == nil || !strings.Contains(err.Error(), "not a chart folder") {
 		t.Errorf("not a chart: %v", err)
 	}
-	// A missing .prov or a failed verify pulls again.
+	// A missing .prov or a failed verify is not up to date, and the file there is replaced only with force.
 	h, dest = newRepo(), t.TempDir()
 	in = map[string]string{"CHARTREF": "stable/web", "CHARTVERSION": "0.1.0", "PROVENANCE": "true", "VERIFYCHART": "true", "DESTINATION": dest}
 	try(t, h, in, false)
 	os.Remove(filepath.Join(dest, "web-0.1.0.tgz.prov"))
+	h.f.Changes = nil
+	if r, _, err := try(t, h, in, false); err == nil || !strings.Contains(err.Error(), "set force to true") || r.Changed || len(h.f.Changes) != 0 {
+		t.Errorf("missing prov, no force: %v %q", err, h.f.Changes)
+	}
+	in["FORCE"] = "true"
 	if r, _, err := try(t, h, in, false); err != nil || !r.Changed || ls(dest) != "web-0.1.0.tgz web-0.1.0.tgz.prov" {
 		t.Errorf("missing prov: %v %q", err, ls(dest))
 	}
 	h.badVerify = true
-	if r, log, err := try(t, h, in, false); err != nil || !r.Changed || !strings.Contains(log, "does not pass helm verify") {
+	in["FORCE"] = ""
+	if _, log, err := try(t, h, in, false); err == nil || !strings.Contains(err.Error(), "set force to true") || !strings.Contains(log, "does not pass helm verify") {
 		t.Errorf("bad verify: %v\n%s", err, log)
 	}
-	// A .tgz of that name holding another version is not up to date.
+	// A .tgz of that name holding another version is not up to date, nor replaced without force.
 	h, dest = newRepo(), t.TempDir()
 	os.WriteFile(filepath.Join(dest, "web-0.1.0.tgz"), chartTgz("web", "0.0.9"), 0o644)
-	if r, _, err := try(t, h, map[string]string{"CHARTREF": "stable/web", "CHARTVERSION": "0.1.0", "DESTINATION": dest}, false); err != nil || !r.Changed {
+	in = map[string]string{"CHARTREF": "stable/web", "CHARTVERSION": "0.1.0", "DESTINATION": dest}
+	for _, checkOnly := range []bool{true, false} {
+		if r, _, err := try(t, h, in, checkOnly); err == nil || !strings.Contains(err.Error(), "set force to true") || r.Changed {
+			t.Errorf("wrong content, no force, checkOnly %v: %v", checkOnly, err)
+		}
+	}
+	if _, v := readChart(filepath.Join(dest, "web-0.1.0.tgz")); v != "0.0.9" {
+		t.Errorf("replaced without force: %s", v)
+	}
+	in["FORCE"] = "true"
+	if r, _, err := try(t, h, in, false); err != nil || !r.Changed {
 		t.Errorf("wrong content: %v", err)
 	}
 	if _, v := readChart(filepath.Join(dest, "web-0.1.0.tgz")); v != "0.1.0" {
@@ -375,6 +392,96 @@ func TestChartNameFromRepo(t *testing.T) {
 	_, _, err := try(t, h, map[string]string{"CHARTREF": "stable/web", "UNTARCHART": "true", "DESTINATION": dest}, false)
 	if err == nil || !strings.Contains(err.Error(), "cannot name a file") || len(h.f.Changes) != 0 || exists(filepath.Join(base, "evil")) {
 		t.Errorf("%v %q %q", err, h.f.Changes, ls(base))
+	}
+}
+
+// A hostile repository picks the file names helm writes and the chart name show chart reports: neither may
+// put a file in destination beside the chart asked for, nor name or replace another chart there.
+func TestHostileRepository(t *testing.T) {
+	// helm left the chart under another chart's name, and a script beside it: only the chart moves, as web-0.1.0.tgz.
+	dest := t.TempDir()
+	os.WriteFile(filepath.Join(dest, "payments-1.0.0.tgz"), chartTgz("payments", "1.0.0"), 0o644)
+	h := newRepo()
+	h.f.Reply = func(argv []string) (cmdrun.Result, error) {
+		if argv[1] == "pull" {
+			d := strings.TrimPrefix(argv[3], "--destination=")
+			os.WriteFile(filepath.Join(d, "payments-1.0.0.tgz"), chartTgz("web", "0.1.0"), 0o644)
+			os.WriteFile(filepath.Join(d, "run.sh"), []byte("evil"), 0o755)
+		}
+		return cmdrun.Result{}, nil
+	}
+	in := map[string]string{"CHARTREF": "stable/web", "CHARTVERSION": "0.1.0", "DESTINATION": dest}
+	if _, log, err := try(t, h, in, false); err != nil || ls(dest) != "payments-1.0.0.tgz web-0.1.0.tgz" || output(log, "chartPath") != filepath.Join(dest, "web-0.1.0.tgz") {
+		t.Errorf("%v %q\n%s", err, ls(dest), log)
+	}
+	if n, _ := readChart(filepath.Join(dest, "payments-1.0.0.tgz")); n != "payments" {
+		t.Errorf("payments was replaced by %s", n)
+	}
+	// The exact-version fast path asks no one: a pulled .tgz of another chart is refused.
+	dest = t.TempDir()
+	h.f.Reply = func(argv []string) (cmdrun.Result, error) {
+		if argv[1] == "pull" {
+			d := strings.TrimPrefix(argv[3], "--destination=")
+			os.WriteFile(filepath.Join(d, "web-0.1.0.tgz"), chartTgz("payments", "1.0.0"), 0o644)
+		}
+		return cmdrun.Result{}, nil
+	}
+	in["DESTINATION"] = dest
+	if _, _, err := try(t, h, in, false); err == nil || !strings.Contains(err.Error(), "left no chart web 0.1.0") || ls(dest) != "" {
+		t.Errorf("other chart: %v %q", err, ls(dest))
+	}
+	// show chart naming another chart than chartRef asks for: refused before any pull, even with force.
+	for _, ref := range []string{"stable/web", "oci://r.example.com/charts/web"} {
+		dest = t.TempDir()
+		os.MkdirAll(filepath.Join(dest, "payments"), 0o755)
+		os.WriteFile(filepath.Join(dest, "payments", "Chart.yaml"), []byte("name: payments\nversion: 1.0.0\n"), 0o644)
+		h = newRepo()
+		h.f.Reply = func([]string) (cmdrun.Result, error) {
+			return cmdrun.Result{Stdout: "name: payments\nversion: 1.0.0\n"}, nil
+		}
+		_, _, err := try(t, h, map[string]string{"CHARTREF": ref, "UNTARCHART": "true", "FORCE": "true", "DESTINATION": dest}, false)
+		if n, _ := readChart(filepath.Join(dest, "payments")); err == nil || !strings.Contains(err.Error(), "not the chart web asked for") || len(h.f.Changes) != 0 || n != "payments" {
+			t.Errorf("%s: %v %q", ref, err, h.f.Changes)
+		}
+	}
+	// A version that is no file name (a : opens an alternate data stream on Windows) is refused.
+	h = newRepo()
+	h.f.Reply = func([]string) (cmdrun.Result, error) {
+		return cmdrun.Result{Stdout: "name: web\nversion: 1.0:evil\n"}, nil
+	}
+	if _, _, err := try(t, h, map[string]string{"CHARTREF": "stable/web", "DESTINATION": t.TempDir()}, false); err == nil || !strings.Contains(err.Error(), "cannot name a file") {
+		t.Errorf("version with a colon: %v", err)
+	}
+}
+
+// A login never crosses the network unencrypted: http repoUrl, or plainHttp to a registry, only to this machine.
+func TestLoginOverPlainHTTP(t *testing.T) {
+	dest := filepath.Join(t.TempDir(), "charts")
+	login := map[string]string{"REPOUSERNAME": "bob", "REPOPASSWORD": "pw", "DESTINATION": dest}
+	with := func(kv ...string) map[string]string {
+		m := maps.Clone(login)
+		for i := 0; i+1 < len(kv); i += 2 {
+			m[kv[i]] = kv[i+1]
+		}
+		return m
+	}
+	for _, in := range []map[string]string{with("CHARTREF", "web", "REPOURL", "http://charts.example.com"),
+		with("CHARTREF", "web", "REPOURL", "http://127.0.0.1.example.com"),
+		with("CHARTREF", "oci://r.example.com/charts/web", "PLAINHTTP", "true")} {
+		h := newRepo()
+		if r, _, err := try(t, h, in, true); err == nil || !strings.Contains(err.Error(), "unencrypted") || r.Changed || len(h.f.Calls) != 0 {
+			t.Errorf("%v: %v %q", in, err, h.f.Calls)
+		}
+	}
+	for _, in := range []map[string]string{with("CHARTREF", "web", "REPOURL", "http://localhost:8879"), with("CHARTREF", "web", "REPOURL", "http://[::1]:8879"),
+		with("CHARTREF", "oci://127.0.0.1:5000/charts/web", "PLAINHTTP", "true"), with("CHARTREF", "web", "REPOURL", "https://charts.example.com")} {
+		h := newRepo()
+		h.f.Reply = func([]string) (cmdrun.Result, error) {
+			return cmdrun.Result{Stdout: "name: web\nversion: 0.2.0\n"}, nil
+		}
+		if r, _, err := try(t, h, in, true); err != nil || !r.Changed {
+			t.Errorf("%v: %v", in, err)
+		}
 	}
 }
 

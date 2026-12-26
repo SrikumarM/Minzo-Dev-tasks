@@ -297,6 +297,35 @@ func TestLooseMode(t *testing.T) {
 	}
 }
 
+// A file at path or dest that another user made (an empty one planted in /tmp) is never read or written:
+// written, it would keep its owner, who could then read the credentials.
+func TestForeignOwner(t *testing.T) {
+	if runtime.GOOS == "windows" || os.Geteuid() != 0 {
+		t.Skip("needs root on Linux to give a file another owner")
+	}
+	dir := t.TempDir()
+	planted, mine := filepath.Join(dir, "planted"), filepath.Join(dir, "mine")
+	os.WriteFile(planted, nil, 0o666)
+	os.Chmod(planted, 0o666)
+	if err := os.Chown(planted, 12345, 12345); err != nil {
+		t.Fatal(err)
+	}
+	for _, in := range []map[string]string{{"PATH": planted, "USERS": users}, {"PATH": mine, "DEST": planted, "USERS": users}} {
+		for _, checkOnly := range []bool{true, false} {
+			r, _, err := try(t, in, checkOnly)
+			if err == nil || !strings.Contains(err.Error(), "belongs to uid 12345, not to the agent's user") || r.Changed {
+				t.Errorf("%v checkOnly %v: %v changed %v", in, checkOnly, err, r.Changed)
+			}
+		}
+	}
+	if data, _ := os.ReadFile(planted); len(data) != 0 {
+		t.Errorf("the planted file got the credentials: %q", data)
+	}
+	if _, err := os.Stat(mine); !os.IsNotExist(err) {
+		t.Errorf("path was made: %v", err)
+	}
+}
+
 func TestHome(t *testing.T) {
 	home := t.TempDir()
 	t.Setenv("HOME", home)

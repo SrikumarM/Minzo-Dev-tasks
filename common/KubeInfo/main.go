@@ -169,9 +169,7 @@ func run(exec kube.ExecFunc) error {
 	}
 
 	for i, it := range items {
-		if dig(it, "kind") == "Secret" { // by the object, as kind may be written secrets or secret
-			hideSecret(it)
-		}
+		hideCredentials(it) // by the object's kind, as the input may be written secrets or secret
 		if metaOnly {
 			m, _ := it.(map[string]any)
 			it = map[string]any{"apiVersion": m["apiVersion"], "kind": m["kind"], "metadata": m["metadata"]}
@@ -308,20 +306,77 @@ func num(v any) int64 {
 	return i
 }
 
-// hideSecret replaces every value of a Secret with "(hidden)" and keeps the key names. The agent masks
-// the log but not output variables, so the values must not reach the json output or the result file.
-func hideSecret(it any) {
-	for _, k := range []string{"data", "stringData"} {
-		m, _ := dig(it, k).(map[string]any)
+// lastApplied is where kubectl keeps the applied object, values and all.
+const lastApplied = "kubectl.kubernetes.io/last-applied-configuration"
+
+// hideCredentials replaces with "(hidden)", keeping the key names, what can be a credential: of a Secret
+// every data, stringData and annotation value (other tools keep their own copies of the data there); of a
+// StorageClass every parameter value; of any object kubectl's last-applied annotation and what
+// hideCommands hides. The agent masks the log but not output variables, so the values must not reach the
+// json output or the result file.
+func hideCredentials(it any) {
+	a, _ := dig(it, "metadata", "annotations").(map[string]any)
+	if _, ok := a[lastApplied]; ok {
+		a[lastApplied] = "(hidden)"
+	}
+	switch dig(it, "kind") {
+	case "Secret":
+		hideValues(dig(it, "data"), dig(it, "stringData"), a)
+	case "StorageClass":
+		hideValues(dig(it, "parameters"))
+	}
+	hideCommands(it)
+}
+
+// hideValues replaces every value of the mappings with "(hidden)".
+func hideValues(maps ...any) {
+	for _, m := range maps {
+		m, _ := m.(map[string]any)
 		for key := range m {
 			m[key] = "(hidden)"
 		}
 	}
-	if m, ok := it.(map[string]any); ok { // kubectl keeps the applied object, values and all, here
-		if md, ok := m["metadata"].(map[string]any); ok {
-			if a, ok := md["annotations"].(map[string]any); ok {
-				delete(a, "kubectl.kubernetes.io/last-applied-configuration")
+}
+
+// hideCommands hides, at any depth (containers, pod templates, probes, lifecycle hooks, volumes), env
+// values, args, command items after the first, csi volumeAttributes and flexVolume options values, and the
+// value after = of each mountOptions item (an SMB password=... can be one).
+func hideCommands(v any) {
+	switch x := v.(type) {
+	case map[string]any:
+		for k, c := range x {
+			l, isList := c.([]any)
+			switch {
+			case (k == "csi" || k == "flexVolume") && !isList:
+				hideValues(dig(c, "volumeAttributes"), dig(c, "options"))
+				hideCommands(c)
+			case k == "mountOptions" && isList:
+				for j, o := range l {
+					if s, ok := o.(string); ok {
+						if key, _, ok := strings.Cut(s, "="); ok {
+							l[j] = key + "=(hidden)"
+						}
+					}
+				}
+			case k == "env" && isList:
+				for _, e := range l {
+					if m, ok := e.(map[string]any); ok && m["value"] != nil {
+						m["value"] = "(hidden)"
+					}
+				}
+			case (k == "command" || k == "args") && isList:
+				for j := range l {
+					if j > 0 || k == "args" { // in Kubernetes args never starts with the program
+						l[j] = "(hidden)"
+					}
+				}
+			default:
+				hideCommands(c)
 			}
+		}
+	case []any:
+		for _, c := range x {
+			hideCommands(c)
 		}
 	}
 }

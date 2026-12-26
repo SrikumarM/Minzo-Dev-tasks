@@ -169,7 +169,9 @@ func parseTaints(needEffect bool) ([]taint, error) {
 		if line == "" {
 			continue
 		}
-		bad := func(why string) error { return fmt.Errorf("the input taints line %d %q: %s", n+1, line, why) }
+		// Only the part before the first =: an entry's value is not shown.
+		shown, _, _ := strings.Cut(line, "=")
+		bad := func(why string) error { return fmt.Errorf("the input taints line %d %q: %s", n+1, shown, why) }
 		rest, effect, hasEffect := strings.Cut(line, ":")
 		key, val, _ := strings.Cut(rest, "=")
 		var t taint

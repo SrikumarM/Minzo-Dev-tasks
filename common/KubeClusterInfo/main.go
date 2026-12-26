@@ -143,10 +143,7 @@ func run(exec kube.ExecFunc) error {
 		for _, k := range []string{"server", "proxy-url", "insecure-skip-tls-verify", "tls-server-name"} {
 			x, ok := cfg.Clusters[0].Cluster[k]
 			if s, isText := x.(string); isText && k != "tls-server-name" {
-				x = "" // a URL that does not parse may hide a password
-				if u, err := url.Parse(s); err == nil {
-					x = u.Redacted() // a proxy URL can hold user:password
-				}
+				x = bare(s)
 			}
 			if ok {
 				res.Connection[k] = x
@@ -156,6 +153,17 @@ func run(exec kube.ExecFunc) error {
 	host, _ := res.Connection["server"].(string)
 	return infoout.Write("KubeClusterInfo", res, map[string]string{
 		"clientVersion": res.Version.Client, "serverVersion": server.GitVersion, "host": host})
+}
+
+// bare is a server or proxy URL without user name, password, query and fragment, any of which can hold a
+// credential; empty when it does not parse, or parses without a host but holds an @ (user:pw@proxy:3128).
+func bare(s string) string {
+	u, err := url.Parse(s)
+	if err != nil || u.Host == "" && strings.Contains(s, "@") {
+		return ""
+	}
+	u.User, u.RawQuery, u.ForceQuery, u.Fragment, u.RawFragment = nil, "", false, "", ""
+	return u.String()
 }
 
 func nonNil(s []string) []string {

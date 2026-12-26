@@ -3,7 +3,7 @@ id: b4ff3c6b-6b84-48b8-8c05-85d38bb181d9
 name: KubeInfo
 version: 1.0.0
 friendlyName: Kubernetes objects info
-description: Read Kubernetes objects of one kind with kubectl, by name or selectors, optionally waiting until they are ready, changing nothing. Every value of a Secret's data and stringData becomes (hidden), its key names kept, and its kubectl last-applied annotation is left out.
+description: Read Kubernetes objects of one kind with kubectl, by name or selectors, optionally waiting until they are ready, changing nothing. What can be a credential becomes (hidden), its key names kept - every value of a Secret's data, stringData and annotations, and of a StorageClass's parameters; in any object kubectl's last-applied annotation, every env value, every args item, every command item after the program, csi volumeAttributes and flexVolume options values, and the value after = of each mountOptions item.
 category: Utility
 minimumAgentVersion: 1.0.0
 demands: []

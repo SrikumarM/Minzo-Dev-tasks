@@ -54,6 +54,8 @@ func TestInvalid(t *testing.T) {
 		{"password without user", w("REPOPASSWORD", "pw"), "go together"},
 		{"password newline", w("REPOUSERNAME", "bob", "REPOPASSWORD", "a\nb"), "repoPassword holds a control"},
 		{"user newline", w("REPOUSERNAME", "b\nob", "REPOPASSWORD", "pw"), "repoUsername holds a control"},
+		{"login over http", w("REPOURL", "http://charts.example.com", "REPOUSERNAME", "bob", "REPOPASSWORD", "pw"), "need an https repoUrl"},
+		{"login over HTTP", w("REPOURL", "HTTP://127.0.0.2.example.com", "REPOUSERNAME", "bob", "REPOPASSWORD", "pw"), "need an https repoUrl"},
 		{"forceUpdate yes", w("FORCEUPDATE", "yes"), "input forceUpdate"},
 		{"passCredentials 1", w("PASSCREDENTIALS", "1"), "input passCredentials"},
 		{"insecure maybe", w("INSECURESKIPTLSVERIFY", "maybe"), "input insecureSkipTlsVerify"},

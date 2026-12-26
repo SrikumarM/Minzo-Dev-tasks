@@ -11,6 +11,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net"
 	"net/url"
 	"os"
 	"path"
@@ -32,6 +33,8 @@ var (
 	versionRange = regexp.MustCompile(`^[A-Za-z0-9.^~<>=*,| +-]{1,100}$`)
 	plainName    = regexp.MustCompile(`^[A-Za-z0-9_][A-Za-z0-9_.-]*$`)
 	exact        = regexp.MustCompile(`^v?[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?(\+[0-9A-Za-z.-]+)?$`)
+	// A version the repository gives, safe in a file name on Linux and Windows (no : of an alternate stream).
+	fileVersion = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9.+_-]{0,99}$`)
 
 	rename = os.Rename // replaced in tests
 )
@@ -44,6 +47,12 @@ func control(s string) bool {
 }
 
 func trimV(s string) string { return strings.TrimPrefix(s, "v") }
+
+// plainHost says whether u is reached unencrypted across the network: a host other than this machine.
+func plainHost(u *url.URL) bool {
+	ip := net.ParseIP(u.Hostname())
+	return !strings.EqualFold(u.Hostname(), "localhost") && (ip == nil || !ip.IsLoopback())
+}
 
 // checkURL parses a URL of one of the schemes; a user:password in it would reach the command line.
 func checkURL(name, s string, schemes ...string) (*url.URL, error) {
@@ -78,8 +87,9 @@ func run(r *task.Run, exec kube.ExecFunc) error {
 		return err
 	}
 	repoURL := task.Input("repoUrl")
+	var repo *url.URL
 	if repoURL != "" {
-		if _, err := checkURL("repoUrl", repoURL, "http", "https"); err != nil {
+		if repo, err = checkURL("repoUrl", repoURL, "http", "https"); err != nil {
 			return err
 		}
 	}
@@ -129,6 +139,10 @@ func run(r *task.Run, exec kube.ExecFunc) error {
 		return errors.New("the inputs repoUsername and repoPassword need repoUrl or an oci:// chartRef")
 	case oci != nil && strings.Contains(user, ":"):
 		return errors.New("the input repoUsername cannot hold a colon for a registry login")
+	case user != "" && repo != nil && repo.Scheme == "http" && plainHost(repo):
+		return errors.New("the inputs repoUsername and repoPassword need an https repoUrl: over http the login would cross the network unencrypted")
+	case user != "" && oci != nil && bools["plainHttp"] && plainHost(oci):
+		return errors.New("the inputs repoUsername and repoPassword cannot go with plainHttp: the registry login would cross the network unencrypted")
 	}
 	files := map[string]string{}
 	for _, f := range []string{"chartCaCert", "chartSslCertFile", "chartSslKeyFile", "verifyChartKeyring"} {
@@ -214,6 +228,14 @@ func run(r *task.Run, exec kube.ExecFunc) error {
 		return nil
 	}
 
+	// The chart's name chartRef asks for; empty for the URL of a .tgz, which can hold any chart.
+	asked := path.Base(ref)
+	if oci != nil {
+		asked, _, _ = strings.Cut(asked, "@")
+		asked, _, _ = strings.Cut(asked, ":")
+	} else if strings.Contains(ref, "://") {
+		asked = ""
+	}
 	// The chart's name and version: from chartRef and an exact chartVersion, else as helm resolves them.
 	name, version := "", ""
 	if base := path.Base(ref); exact.MatchString(ver) && (oci != nil || !strings.Contains(ref, "://")) && plainName.MatchString(base) && !strings.HasSuffix(base, ".tgz") {
@@ -230,8 +252,12 @@ func run(r *task.Run, exec kube.ExecFunc) error {
 			return fmt.Errorf("helm show chart %s gave no chart name and version", ref)
 		}
 		// The repository picks them, and they name the file or folder in destination.
-		if !plainName.MatchString(name) || control(version) || strings.ContainsAny(version, `/\`) {
+		if !plainName.MatchString(name) || !fileVersion.MatchString(version) {
 			return fmt.Errorf("helm show chart %s gave the chart name %q and version %q, which cannot name a file", ref, name, version)
+		}
+		// Else a repository could name another chart in destination, which force would then replace.
+		if asked != "" && name != asked {
+			return fmt.Errorf("helm show chart %s gave the chart %s, not the chart %s asked for", ref, name, asked)
 		}
 	}
 	untar := bools["untarChart"]
@@ -260,6 +286,15 @@ func run(r *task.Run, exec kube.ExecFunc) error {
 			return fmt.Errorf("the folder %s holds the chart %s %s: set force to true to replace it with %s", target, n, v, version)
 		} else if n == "" && exists(target) {
 			return fmt.Errorf("%s exists and is not a chart folder: it is never replaced", target)
+		}
+	} else if !bools["force"] {
+		// The file names the pulled chart can get (with and without v); upToDate found none of them good.
+		for _, v := range []string{trimV(version), "v" + trimV(version)} {
+			for _, p := range []string{filepath.Join(dest, name+"-"+v+".tgz"), filepath.Join(dest, name+"-"+v+".tgz.prov")} {
+				if exists(p) {
+					return fmt.Errorf("%s is there but is not the chart %s %s as asked for (or misses its .prov, or fails helm verify): set force to true to replace it", p, name, version)
+				}
+			}
 		}
 	}
 	what := "pull the chart " + name + " " + version + " into " + dest
@@ -300,13 +335,15 @@ func run(r *task.Run, exec kube.ExecFunc) error {
 	}
 	pulled := ""
 	for _, e := range got {
-		from, to := filepath.Join(staging, e.Name()), filepath.Join(dest, e.Name())
+		from := filepath.Join(staging, e.Name())
+		// helm can leave more beside the chart (a folder named after a .tgz URL, files a repository picks): only
+		// the chart asked for moves, under the name this task gives it, never helm's.
+		n, v := readChart(from)
+		if n != name || pulled != "" || untar != e.IsDir() || !untar && (!strings.HasSuffix(e.Name(), ".tgz") || trimV(v) != trimV(version)) {
+			continue
+		}
+		to := target
 		if untar {
-			// helm can leave another folder beside the chart's (one named after a .tgz URL): only the chart's own is kept.
-			if n, _ := readChart(from); !e.IsDir() || n != name || pulled != "" {
-				continue
-			}
-			to = target
 			// Missing, or this chart with force (checked above): moved aside, and back when the new one cannot take its place.
 			if exists(to) {
 				old := filepath.Join(staging, ".mz-old")
@@ -319,16 +356,24 @@ func run(r *task.Run, exec kube.ExecFunc) error {
 					}
 				}()
 			}
+		} else {
+			to = filepath.Join(dest, name+"-"+v+".tgz") // the chart's own version, which a .prov names
+			if !bools["force"] && (exists(to) || exists(to+".prov")) {
+				return fmt.Errorf("helm pull: %s appeared meanwhile: set force to true to replace it", to)
+			}
 		}
 		if err := rename(from, to); err != nil {
 			return fmt.Errorf("move the pulled chart into %s: %w", dest, err)
 		}
-		if untar || strings.HasSuffix(e.Name(), ".tgz") {
-			pulled = to
+		if !untar && exists(from+".prov") {
+			if err := rename(from+".prov", to+".prov"); err != nil {
+				return fmt.Errorf("move the provenance file into %s: %w", dest, err)
+			}
 		}
+		pulled = to
 	}
 	if pulled == "" {
-		return fmt.Errorf("helm pull left no chart in %s", dest)
+		return fmt.Errorf("helm pull left no chart %s %s in %s", name, version, dest)
 	}
 	outputs(pulled)
 	return nil
@@ -360,7 +405,7 @@ func upToDate(c *kube.Client, env []string, dest, target, name, version string, 
 				argv = append(argv, "--keyring="+keyring)
 			}
 			if _, err := c.Helm(cmdrun.Cmd{Argv: argv, Env: env}); err != nil {
-				task.Log("The chart %s is there but does not pass helm verify, so it is pulled again", p)
+				task.Log("The chart %s is there but does not pass helm verify", p)
 				continue
 			}
 		}

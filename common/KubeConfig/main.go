@@ -257,6 +257,13 @@ func load(name, path string) (cfg map[string]any, exists bool, mode fs.FileMode,
 	if err != nil {
 		return nil, false, 0, err
 	}
+	// Another user's file (one planted in a shared folder) would keep its owner, who could then read the credentials.
+	if who, err := foreignOwner(path, fi); err != nil || who != "" {
+		if err != nil {
+			return nil, false, 0, fmt.Errorf("the input %s: cannot read the owner of %s: %v", name, path, err)
+		}
+		return nil, false, 0, fmt.Errorf("the input %s: %s belongs to %s, not to the agent's user, so it is left as it is", name, path, who)
+	}
 	v, err := yamlite.Parse(data)
 	if err != nil {
 		line := 0

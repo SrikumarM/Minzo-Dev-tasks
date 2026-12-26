@@ -6,6 +6,7 @@ package main
 import (
 	"errors"
 	"fmt"
+	"net"
 	"net/url"
 	"os"
 	"path/filepath"
@@ -72,7 +73,11 @@ func run(r *task.Run, exec kube.ExecFunc) error {
 			return errors.New("the input pluginPath holds a user name or password, which would show on the command line")
 		}
 		if err != nil || u.Host == "" || u.Scheme != "http" && u.Scheme != "https" || control(path) || strings.Contains(path, " ") {
-			return fmt.Errorf("the input pluginPath %q must be an http or https URL or an absolute path on the agent", path)
+			return fmt.Errorf("the input pluginPath %q must be an https URL or an absolute path on the agent", path)
+		}
+		// Over plain http anyone on the way can swap the plugin, whose hook then runs here; helm 3 checks no signature.
+		if ip := net.ParseIP(u.Hostname()); state == "present" && u.Scheme == "http" && !strings.EqualFold(u.Hostname(), "localhost") && (ip == nil || !ip.IsLoopback()) {
+			return fmt.Errorf("the input pluginPath %q is a plain http URL: use https (http only to this machine, such as http://localhost)", path)
 		}
 		if state == "present" && ver != "" && name == "" {
 			return errors.New("the input pluginVersion with a URL needs pluginName, so the installed version can be checked")
@@ -80,7 +85,7 @@ func run(r *task.Run, exec kube.ExecFunc) error {
 	default:
 		// helm installs only a folder from a local path: an archive file fails, so refuse it before checkOnly says "Would install".
 		if fi, err := os.Stat(path); control(path) || !filepath.IsAbs(path) || err != nil || !fi.IsDir() {
-			return fmt.Errorf("the input pluginPath %q must be an http or https URL or the absolute path of a plugin folder on the agent", path)
+			return fmt.Errorf("the input pluginPath %q must be an https URL or the absolute path of a plugin folder on the agent", path)
 		}
 		local = true
 	}

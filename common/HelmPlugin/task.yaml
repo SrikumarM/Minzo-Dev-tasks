@@ -20,7 +20,7 @@ inputs:
   - name: pluginPath
     type: string
     label: Plugin source
-    helpMarkDown: Where to install the plugin from, for present only, such as https://github.com/databus23/helm-diff, an http or https URL of a plugin archive (.tgz), or an absolute path on the agent to a plugin folder (helm installs no archive file from a local path). Put no user name or password in a URL. Installing or updating runs the plugin's own install or update hook, a program from that source, on the agent as the agent's user, so give only a source you trust; helm 3 checks no signature.
+    helpMarkDown: Where to install the plugin from, for present only, such as https://github.com/databus23/helm-diff, an https URL of a plugin archive (.tgz), or an absolute path on the agent to a plugin folder (helm installs no archive file from a local path). Plain http is refused, as anyone on the way could swap the plugin, except to this machine (such as http://localhost). Put no user name or password in a URL. Installing or updating runs the plugin's own install or update hook, a program from that source, on the agent as the agent's user, so give only a source you trust; helm 3 checks no signature.
   - name: pluginName
     type: string
     label: Plugin name

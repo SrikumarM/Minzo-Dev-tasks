@@ -46,6 +46,9 @@ func TestInvalid(t *testing.T) {
 		{"path archive file", w("PLUGINPATH", archive), "path of a plugin folder"},
 		{"path login", w("PLUGINPATH", "https://bob:pw@github.com/x/y"), "pluginPath holds a user name"},
 		{"path url space", w("PLUGINPATH", "https://h/a b"), "input pluginPath"},
+		{"path plain http", w("PLUGINPATH", "http://plugins.example.com/diff.tgz"), "is a plain http URL"},
+		{"path plain HTTP", w("PLUGINPATH", "HTTP://github.com/x/y"), "is a plain http URL"},
+		{"path http loopback-like name", w("PLUGINPATH", "http://127.0.0.1.example.com/x"), "is a plain http URL"},
 		{"path ftp login", w("PLUGINPATH", "ftp://bob:pw@h/x"), "pluginPath holds a user name"}, // the password is not shown
 		{"path login not parsed", w("PLUGINPATH", "https://bob:hunter2%zz@h/x"), "pluginPath holds a user name"},
 		{"path login with ^", w("PLUGINPATH", "https://bob:hunter2^@h/x"), "pluginPath holds a user name"},

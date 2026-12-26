@@ -12,7 +12,7 @@ inputs:
     type: filePath
     label: Kubeconfig file
     required: true
-    helpMarkDown: The kubeconfig to start from, as an absolute path or one starting with ~, such as ~/.kube/config. A missing file starts empty. It is also where the result goes, unless dest is given.
+    helpMarkDown: The kubeconfig to start from, as an absolute path or one starting with ~, such as ~/.kube/config. A missing file starts empty. It is also where the result goes, unless dest is given. An existing file at path or dest must belong to the agent's user (on Windows also SYSTEM, or Administrators for an elevated agent); another user's file is refused, as it would keep its owner.
   - name: dest
     type: filePath
     label: Write to

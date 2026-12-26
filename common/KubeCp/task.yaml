@@ -34,7 +34,7 @@ inputs:
   - name: content
     type: multiLine
     label: Content
-    helpMarkDown: Text to write into the file remotePath in the container, instead of copying localPath. Kept exactly as given and never logged; to_pod only. The file gets mode 0600, owned by the container's user.
+    helpMarkDown: Text to write into the file remotePath in the container, instead of copying localPath. Kept exactly as given and never logged; to_pod only. The file gets mode 0600, owned by the container's user, set with chmod in the container after the copy (the container needs chmod).
   - name: state
     type: pickList
     label: Direction
@@ -52,7 +52,7 @@ inputs:
     type: int
     label: Copy timeout (seconds)
     default: 300
-    helpMarkDown: Stop a to_pod copy that runs longer than this many seconds; 0 means no limit.
+    helpMarkDown: Stop a copy, either way, that runs longer than this many seconds; 0 means no limit. For from_pod it also bounds how long a container can keep writing to the agent's disk.
   - name: connection
     type: connection:kubernetes
     label: Kubernetes connection

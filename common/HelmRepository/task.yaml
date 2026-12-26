@@ -28,7 +28,7 @@ inputs:
   - name: repoUsername
     type: string
     label: User name
-    helpMarkDown: The user name for a repository that needs a login. Goes with repoPassword.
+    helpMarkDown: The user name for a repository that needs a login. Goes with repoPassword. A login needs an https repoUrl (http only to this machine, such as http://localhost), as helm would send it unencrypted.
   - name: repoPassword
     type: string
     label: Password

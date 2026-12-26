@@ -71,6 +71,12 @@ func TestInvalid(t *testing.T) {
 	for _, p := range injections {
 		cases = append(cases, tcase{"name " + p, w("NAME", p), "input name"}, tcase{"taint " + p, w("TAINTS", p+"=v:NoSchedule"), "input taints"})
 	}
+	// An error shows a line only up to its first =, never the value.
+	for _, in := range []string{"a=hunter2 x:NoSchedule", "a=hunter2:Never", "a b=hunter2:NoSchedule"} {
+		if _, _, err := try(t, newCluster(), w("TAINTS", in), true); err == nil || strings.Contains(err.Error(), "hunter2") || !strings.Contains(err.Error(), `line 1 "a`) {
+			t.Errorf("%q: %v", in, err)
+		}
+	}
 	for _, c := range cases {
 		for _, checkOnly := range []bool{false, true} {
 			t.Run(c.name, func(t *testing.T) {

@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"net"
 	"net/url"
 	"regexp"
 	"strings"
@@ -38,12 +39,23 @@ func checkURL(name, s string) error {
 	return nil
 }
 
-// redacted is a URL helm already has, with a password in it hidden.
+// redacted is a URL helm already has, without its user name, password and query: a token can be any of them.
 func redacted(s string) string {
 	if u, err := url.Parse(s); err == nil {
-		return u.Redacted()
+		u.User, u.RawQuery, u.ForceQuery, u.Fragment, u.RawFragment = nil, "", false, "", ""
+		return u.String()
 	}
 	return "(an address that does not parse)"
+}
+
+// plainHTTP says whether a login to s would cross the network unencrypted: http to a host other than this machine.
+func plainHTTP(s string) bool {
+	u, err := url.Parse(s)
+	if err != nil || u.Scheme != "http" {
+		return false
+	}
+	ip := net.ParseIP(u.Hostname())
+	return !strings.EqualFold(u.Hostname(), "localhost") && (ip == nil || !ip.IsLoopback())
 }
 
 type entry struct {
@@ -86,6 +98,8 @@ func run(r *task.Run, exec kube.ExecFunc) error {
 		return errors.New("the input repoPassword holds a control character")
 	case (user == "") != (password == ""):
 		return errors.New("the inputs repoUsername and repoPassword go together: give both or neither")
+	case user != "" && state == "present" && plainHTTP(repoURL):
+		return errors.New("the inputs repoUsername and repoPassword need an https repoUrl: over http the login would cross the network unencrypted")
 	}
 	force, _, err := task.Bool("forceUpdate")
 	if err != nil {
