@@ -99,11 +99,13 @@ func run(r *task.Run, exec docker.ExecFunc) error {
 		task.SetOutput(kind+"Id", "")
 		task.SetOutput(kind+"Name", "")
 		if in.rolling {
-			for _, v := range old {
+			var errs []error
+			for _, v := range old { // one in use does not stop the others: a re-run retries only what is left
 				if _, err := c.Run(r, "remove the "+kind+" "+v.name, rm(v.id)); err != nil {
-					return err
+					errs = append(errs, err)
 				}
 			}
+			return errors.Join(errs...)
 		} else if cur != nil {
 			_, err = c.Run(r, "remove the "+kind+" "+in.name, rm(cur.ID))
 		}

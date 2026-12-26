@@ -92,6 +92,18 @@ func run(r *task.Run, exec docker.ExecFunc, now time.Time) error {
 	var res result
 	lists := map[string]*[]string{"containers": &res.Containers, "images": &res.Images, "networks": &res.Networks, "volumes": &res.Volumes, "builderCache": &res.BuilderCacheCachesDeleted}
 	space := map[string]*int64{"containers": &res.ContainersSpaceReclaimed, "images": &res.ImagesSpaceReclaimed, "volumes": &res.VolumesSpaceReclaimed, "builderCache": &res.BuilderCacheSpaceReclaimed}
+	write := func() error {
+		for _, l := range lists {
+			if *l == nil {
+				*l = []string{} // [] in the json output, not null
+			}
+		}
+		scalars := map[string]string{}
+		for k, p := range space {
+			scalars[k+"SpaceReclaimed"] = strconv.FormatInt(*p, 10)
+		}
+		return infoout.Write("prune", res, scalars)
+	}
 	for _, k := range kinds {
 		if !selected[k.input] {
 			continue
@@ -124,7 +136,7 @@ func run(r *task.Run, exec docker.ExecFunc, now time.Time) error {
 		before := r.Changed
 		out, err := c.Run(r, "prune unused "+k.input, cmdrun.Cmd{Argv: argv})
 		if err != nil {
-			return err
+			return errors.Join(err, write()) // the outputs still list what the earlier prunes removed
 		}
 		items, bytes := parse(out.Stdout)
 		*lists[k.input] = items
@@ -137,16 +149,7 @@ func run(r *task.Run, exec docker.ExecFunc, now time.Time) error {
 	if r.CheckOnly && selected["containers"] && (selected["images"] || selected["volumes"]) {
 		task.Log("Removing the containers first may free more images and volumes than listed here")
 	}
-	for _, l := range lists {
-		if *l == nil {
-			*l = []string{} // [] in the json output, not null
-		}
-	}
-	scalars := map[string]string{}
-	for k, p := range space {
-		scalars[k+"SpaceReclaimed"] = strconv.FormatInt(*p, 10)
-	}
-	return infoout.Write("prune", res, scalars)
+	return write()
 }
 
 // readFilters reads a filters input: key=value lines, each key one the kind takes.

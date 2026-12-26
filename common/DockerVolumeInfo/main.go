@@ -20,7 +20,7 @@ func main() { infoout.Main(func() error { return run(nil) }) }
 var volumeName = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9_.-]{1,254}$`)
 
 // run reads the volume; exec nil is the real docker CLI. json is the volume as docker inspects it, with
-// credential-like driver options hidden, or null.
+// every driver option value and credential-like label values hidden (see redact), or null.
 func run(exec docker.ExecFunc) error {
 	name, err := task.Required("name")
 	if err != nil {

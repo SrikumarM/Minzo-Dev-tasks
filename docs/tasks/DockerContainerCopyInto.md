@@ -28,11 +28,11 @@ The docker CLI on PATH, and an agent user that may use the Docker daemon, or a d
 | `content` | Content | `multiLine` | No | — | — | The text to write, exactly as given (a secret variable is fine; it is masked and never logged). Give this or path. |
 | `contentIsB64` | Content is base64 | `boolean` | No | `false` | `true`, `false` | Decode content from base64 first, to copy binary data. |
 | `containerPath` | Path in the container | `string` | Yes | — | — | The absolute path of the file inside the container, such as /etc/app/app.conf. Its folder must exist. |
-| `mode` | Mode | `string` | No | — | — | The file's permissions as an octal number, such as 0644. Empty uses the agent file's mode for path (0644 on a Windows agent) and 0644 for content. |
+| `mode` | Mode | `string` | No | — | — | The file's permissions as an octal number, such as 0644. Empty uses the agent file's mode for path (0644 on a Windows agent) and 0644 for content, except when follow led to a file that is there, which keeps its own mode. |
 | `ownerId` | Owner user ID | `int` | No | — | — | The numeric user ID to own the file. Give it with groupId. Empty uses the container's user (root when the container sets none; a named user needs the container running), except when follow led to another path, where the file there keeps its owner, or a new file is owned by root, as a link a process in the container made must not hand it a file it does not own. |
 | `groupId` | Owner group ID | `int` | No | — | — | The numeric group ID to own the file. Give it with ownerId. |
 | `force` | When to write | `pickList` | No | `compare` | `always` (Always)<br>`compare` (When the file differs)<br>`whenMissing` (Only when nothing is there) | Compare writes when the size, content (SHA-256), mode or owner differ. Always writes on every run, so every run reports a change. Only when nothing is there leaves an existing file as it is. |
-| `follow` | Follow links in the container | `boolean` | No | `false` | `true`, `false` | When containerPath is a symbolic link, write the file it points to, wherever in the container that is. Otherwise the link itself is replaced by the file. A followed link keeps the owner of the file it points to unless ownerId and groupId are given. |
+| `follow` | Follow links in the container | `boolean` | No | `false` | `true`, `false` | When containerPath is a symbolic link, write the file it points to, wherever in the container that is. Otherwise the link itself is replaced by the file. A followed link keeps the owner of the file it points to unless ownerId and groupId are given, and its mode unless mode is given. |
 | `localFollow` | Follow a link on the agent | `boolean` | No | `true` | `true`, `false` | When path is a symbolic link, copy the file it points to. Set false to copy the link itself. |
 | `dockerHost` | Docker host | `string` | No | — | — | The daemon to use, as unix:///var/run/docker.sock, npipe:////./pipe/docker_engine or tcp://host:2376. Empty uses the docker CLI's default on the agent. ssh:// hosts are not supported. |
 | `tls` | Use TLS | `boolean` | No | `false` | `true`, `false` | Talk to a tcp:// daemon over TLS without checking its certificate. |
@@ -114,7 +114,7 @@ steps:
 - A second run with the same file reports changed=false. Force always writes on every run; whenMissing leaves anything already there as it is.
 - The folder of containerPath must exist in the container, and a folder at containerPath itself fails the step.
 - Content is masked in the log. The diff shows size, mode and owner, never the content or its hash.
-- Without ownerId and groupId the file gets the container's user (root when it sets none). A named user needs the container running, so the task can ask it for the IDs. A followed link keeps the owner of the file it points to.
+- Without ownerId and groupId the file gets the container's user (root when it sets none). A named user needs the container running, so the task can ask it for the IDs. A followed link keeps the owner of the file it points to, and its mode when mode is empty.
 - On a Windows agent the mode of a file from path is 0644 unless mode is given.
 - The whole file is held in memory while it is copied, so very large files need a lot of agent memory.
 

@@ -8,6 +8,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"fmt"
+	"net"
 	"net/url"
 	"regexp"
 	"strings"
@@ -146,6 +147,10 @@ func ServerHost(raw string) (string, error) {
 			return "", fmt.Errorf("it is not a registry host such as registry.example.com, and a user name or password belongs in the connection's own fields")
 		}
 		return "", fmt.Errorf("%q is not a registry host", raw)
+	}
+	// The sign-in sends the password: plain http only to this machine, as HelmRepository does.
+	if n := u.Hostname(); u.Scheme != "https" && !(u.Scheme == "http" && (strings.EqualFold(n, "localhost") || net.ParseIP(n).IsLoopback())) {
+		return "", fmt.Errorf("%q is not an https registry URL: a sign-in over %s:// would send the password in clear text (plain http only to a loopback host)", raw, u.Scheme)
 	}
 	return HubHost(u.Host), nil
 }

@@ -58,16 +58,29 @@ func run(exec docker.ExecFunc) error {
 			}
 		}
 	}
+	seen := map[string]bool{}
 	for _, n := range names {
 		v, found, err := docker.Inspect[json.RawMessage](c, "node", n)
 		if err != nil {
 			return err
 		}
+		var node struct {
+			ID          string
+			Description struct{ Hostname string }
+		}
+		_ = json.Unmarshal(v, &node)
+		// Docker also matches an ID prefix: that is another node, not the one named.
+		if found && n != "self" && node.ID != n && !strings.EqualFold(node.Description.Hostname, n) {
+			found = false
+		}
 		if !found {
 			task.Log("The node %s is not in the swarm", n)
 			continue
 		}
-		nodes = append(nodes, v)
+		if !seen[node.ID] { // a node named twice (or by hostname and by ID) is listed once
+			seen[node.ID] = true
+			nodes = append(nodes, v)
+		}
 	}
 	for i := range nodes {
 		nodes[i] = redact(nodes[i])

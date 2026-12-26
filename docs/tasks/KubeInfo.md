@@ -13,7 +13,7 @@
 
 Read Kubernetes objects of one kind with kubectl, by name or selectors, optionally waiting until they are ready, changing nothing. What can be a credential becomes (hidden), its key names kept - every value of a Secret's data, stringData and annotations, and of a StorageClass's parameters; in any object kubectl's last-applied annotation, every env value, every args item, every command item after the program, csi volumeAttributes and flexVolume options values, and the value after = of each mountOptions item.
 
-Use it to read objects of one kind, by name or by label and field selectors, or to wait until a rollout is ready before the next step. The step runs kubectl get for exactly that kind and API version; when the cluster does not serve it, apiFound is false instead of a failure. Before anything is kept, values that can be credentials become (hidden), with their key names kept. It never changes the cluster.
+Use it to read objects of one kind, by name or by label and field selectors, or to wait until a rollout is ready before the next step. The step runs kubectl get for exactly that kind and API version; when the cluster does not serve it, apiFound is false instead of a failure (with wait, the step waits for it). Before anything is kept, values that can be credentials become (hidden), with their key names kept. It never changes the cluster.
 
 ## Needs
 
@@ -132,10 +132,10 @@ steps:
 
 - Hidden as (hidden), key names kept - every value of a Secret's data, stringData and annotations, a StorageClass's parameters, the last-applied annotation, env values, args, command items after the program, csi and flexVolume option values, and the value after = in mountOptions. ConfigMap data is not hidden.
 - Without wait, Deployments, DaemonSets and Pods are read as they are. With wait they must be ready; with waitCondition every object must have that condition; other kinds are ready once they exist.
-- A kind the cluster does not serve passes with apiFound false and count 0, also with wait.
+- A kind the cluster does not serve passes with apiFound false and count 0. With wait it is waited for, as a CRD may still be on the way, and fails the step at waitTimeout.
+- A token over plain http is refused, for an http host with apiKey and for a token connection with an http URL, except to this machine (such as http://localhost).
 - Over 1 MiB of kubectl output fails the step. Narrow it with namespace or selectors.
-- Empty namespace reads every namespace when no name is given, and the context's namespace when one is.
-- apiVersion defaults to v1. Give apps/v1 for Deployment, batch/v1 for Job.
+- Empty namespace reads every namespace when no name is given, and the context's namespace when one is. apiVersion defaults to v1. Give apps/v1 for Deployment, batch/v1 for Job.
 
 ---
 

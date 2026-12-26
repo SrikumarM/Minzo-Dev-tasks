@@ -171,6 +171,9 @@ func run(r *task.Run, exec docker.ExecFunc) error {
 		}
 	}
 
+	if target != asked && cur != nil && modeText == "" {
+		src.mode = cur.mode // as with the owner: the file a followed link leads to keeps its own mode
+	}
 	want := entry{typ: tar.TypeReg, size: int64(len(src.data)), mode: src.mode, uid: owner, gid: group, link: src.link}
 	if src.link != "" {
 		want = entry{typ: tar.TypeSymlink, uid: owner, gid: group, link: src.link}

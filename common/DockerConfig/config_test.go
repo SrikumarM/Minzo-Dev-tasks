@@ -394,6 +394,13 @@ func TestErrors(t *testing.T) {
 	if _, _, err := try(t, s, map[string]string{"NAME": "db", "STATE": "absent"}, false); err == nil || !strings.Contains(err.Error(), "in use") {
 		t.Errorf("in use: %v", err)
 	}
+	// rolling absent with a middle version in use removes every other version, then fails
+	s = newSwarm()
+	rolling(3, "pw3")(s)
+	s.inUse["db_v2"] = true
+	if _, _, err := try(t, s, map[string]string{"NAME": "db", "STATE": "absent", "ROLLINGVERSIONS": "true"}, false); err == nil || !strings.Contains(err.Error(), "in use") || strings.Join(s.names(), " ") != "db_v2" {
+		t.Errorf("rolling absent, one in use: %v %q", err, s.names())
+	}
 	// an old version in use is kept, with a warning, and is no change
 	s = newSwarm()
 	rolling(3, "pw3")(s)

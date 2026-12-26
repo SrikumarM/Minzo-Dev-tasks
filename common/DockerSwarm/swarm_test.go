@@ -424,6 +424,15 @@ func TestSigningCAWithForceRotate(t *testing.T) {
 	}
 }
 
+// A check-only absent has not left: nodeId and swarmFacts stay as they are now.
+func TestAbsentCheckOnlyOutputs(t *testing.T) {
+	d := newDaemon("active", true)
+	_, log, err := try(t, d, map[string]string{"STATE": "absent", "FORCE": "true"}, true)
+	if err != nil || !strings.Contains(log, "variable=nodeId;isOutput=true]n1\n") || !strings.Contains(log, `variable=swarmFacts;isOutput=true]{"ID":"cl1"`) {
+		t.Errorf("%v\n%s", err, log)
+	}
+}
+
 // An old CLI prints an empty swarm state with rc 0 when the daemon is down: that is an error, never "not in a swarm".
 func TestEmptyInfo(t *testing.T) {
 	d := newDaemon("active", true)

@@ -34,7 +34,7 @@ inputs:
   - name: mode
     type: string
     label: Mode
-    helpMarkDown: The file's permissions as an octal number, such as 0644. Empty uses the agent file's mode for path (0644 on a Windows agent) and 0644 for content.
+    helpMarkDown: The file's permissions as an octal number, such as 0644. Empty uses the agent file's mode for path (0644 on a Windows agent) and 0644 for content, except when follow led to a file that is there, which keeps its own mode.
   - name: ownerId
     type: int
     label: Owner user ID
@@ -56,7 +56,7 @@ inputs:
     type: boolean
     label: Follow links in the container
     default: false
-    helpMarkDown: When containerPath is a symbolic link, write the file it points to, wherever in the container that is. Otherwise the link itself is replaced by the file. A followed link keeps the owner of the file it points to unless ownerId and groupId are given.
+    helpMarkDown: When containerPath is a symbolic link, write the file it points to, wherever in the container that is. Otherwise the link itself is replaced by the file. A followed link keeps the owner of the file it points to unless ownerId and groupId are given, and its mode unless mode is given.
   - name: localFollow
     type: boolean
     label: Follow a link on the agent

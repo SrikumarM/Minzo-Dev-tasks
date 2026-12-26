@@ -52,4 +52,4 @@ notes:
   - A second run with the same value, labels and template driver reports changed false. Force true replaces the secret on every run.
   - Docker cannot remove a secret that a service uses, so replacing one in use fails. Use rollingVersions for those. Before a replace the task creates a spare copy to check that Docker takes the new secret, so a refused one leaves the old secret in place.
   - A secret made elsewhere has no hash label, so its value is not compared and a warning says so. Set force true to replace it.
-  - The value must be under 500 KiB. With rollingVersions, absent removes every version and fails on one a service still uses.
+  - The value must be under 500 KiB. With rollingVersions, absent removes every version a service does not use, and then fails, naming each one still in use.

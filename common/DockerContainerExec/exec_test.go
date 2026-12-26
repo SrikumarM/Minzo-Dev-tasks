@@ -144,6 +144,18 @@ func TestCheckOnly(t *testing.T) {
 	if err != nil || !r.Changed || len(d.f.Calls) != 0 || !strings.Contains(log, "Would run rm in the container web") {
 		t.Errorf("checkOnly: %v changed %v calls %q\n%s", err, r.Changed, d.f.Calls, log)
 	}
+	// checkOnly writes no env file: with a temp folder that cannot be made it still passes.
+	for _, k := range allInputs {
+		t.Setenv("INPUT_"+k, map[string]string{"CONTAINER": "web", "COMMAND": "id", "ENV": "A=b"}[k])
+	}
+	notDir := t.TempDir() + "/file"
+	if err := os.WriteFile(notDir, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("MZ_TEMP", notDir)
+	if err := run(&task.Run{CheckOnly: true}, d.f.Exec); err != nil {
+		t.Errorf("checkOnly wrote the env file: %v", err)
+	}
 }
 
 func TestErrors(t *testing.T) {

@@ -30,7 +30,7 @@ The docker CLI on PATH and a Docker daemon the agent's user may use (on Linux, r
 | `dataPathAddr` | Data path address | `string` | No | — | — | The address or interface for container network traffic, apart from swarm control traffic. Used when the swarm is created or joined only. |
 | `dataPathPort` | Data path port | `int` | No | — | — | The UDP port for container network traffic, 1024 to 49151. Empty means Docker's 4789. Used when the swarm is created only. |
 | `defaultAddrPool` | Default address pools | `multiLine` | No | — | — | The networks overlay networks take their subnets from, one per line or comma-separated, such as 10.20.0.0/16. Used when the swarm is created only. |
-| `subnetSize` | Subnet size | `int` | No | — | — | The prefix length of each subnet taken from the default address pools, such as 24. Used when the swarm is created only. |
+| `subnetSize` | Subnet size | `int` | No | — | — | The prefix length of each subnet taken from the default address pools, such as 24. Empty or 0 is Docker's default. Used when the swarm is created only. |
 | `joinToken` | Join token | `string` | No | — | — | The worker or manager token of the swarm to join (state join), best as a secret variable. It is masked in the log, but the docker CLI takes it on its command line while the join runs, where other local users can see it in the process list (the step logs a warning). |
 | `remoteAddrs` | Remote managers | `multiLine` | No | — | — | Managers of the swarm to join, as address:port, one per line or comma-separated. Tried in order until one accepts. Needed for state join. |
 | `nodeId` | Node to remove | `string` | No | — | — | The ID or hostname of the node to remove (state remove). A node not in the swarm is no change. |
@@ -66,7 +66,7 @@ Read an output in a later step of the job as `$(<step name>.<output>)`; the step
 |---|---|
 | `changed` | true when the step created, joined, left or updated the swarm, rotated the CA or a token, or removed a node (or, with checkOnly, would have); false otherwise. |
 | `swarmFacts` | The swarm's cluster facts from docker info, as compact JSON. Driver option values, Env values and labels that look like credentials are shown as (hidden), and URLs lose their user and query. Empty when the node is not a manager or is in no swarm. |
-| `nodeId` | The ID of this node in the swarm, after the change. Empty when the node is in no swarm, for example after absent. |
+| `nodeId` | The ID of this node in the swarm, after the change (with checkOnly, as it is now). Empty when the node is in no swarm, for example after absent. |
 | `workerJoinToken` | With returnTokens on a manager, the worker join token as a secret output. Not set otherwise. |
 | `managerJoinToken` | With returnTokens on a manager, the manager join token as a secret output. Not set otherwise. |
 | `unlockKey` | With returnTokens on a manager whose managers are locked, the unlock key as a secret output. Not set otherwise. |

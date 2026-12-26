@@ -32,7 +32,7 @@ func fake(failMsg string) *docker.Fake {
 		if strings.Join(args[len(args)-4:len(args)-1], " ") != "service inspect --" {
 			return fail("unknown command")
 		}
-		if n := args[len(args)-1]; n == "web" || n == "k2l7" {
+		if n := args[len(args)-1]; n == "web" || strings.HasPrefix("k2l7xq9", n) {
 			return cmdrun.Result{Stdout: webService}, nil
 		}
 		return fail("Error: no such service: " + args[len(args)-1])
@@ -86,8 +86,12 @@ func TestRun(t *testing.T) {
 	if err != nil || output(log, "exists") != "false" || output(log, "json") != "null" {
 		t.Errorf("missing: %v\n%s", err, log)
 	}
-	if log, err = try(t, f, map[string]string{"NAME": "k2l7"}); err != nil || output(log, "exists") != "true" {
+	if log, err = try(t, f, map[string]string{"NAME": "k2l7xq9"}); err != nil || output(log, "exists") != "true" {
 		t.Errorf("by ID: %v\n%s", err, log)
+	}
+	// Docker also answers an ID prefix: that is not the service named.
+	if log, err = try(t, f, map[string]string{"NAME": "k2l7"}); err != nil || output(log, "exists") != "false" || output(log, "json") != "null" {
+		t.Errorf("by ID prefix: %v\n%s", err, log)
 	}
 }
 

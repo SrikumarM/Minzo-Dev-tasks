@@ -47,7 +47,7 @@ inputs:
   - name: subnetSize
     type: int
     label: Subnet size
-    helpMarkDown: The prefix length of each subnet taken from the default address pools, such as 24. Used when the swarm is created only.
+    helpMarkDown: The prefix length of each subnet taken from the default address pools, such as 24. Empty or 0 is Docker's default. Used when the swarm is created only.
   - name: joinToken
     type: string
     label: Join token

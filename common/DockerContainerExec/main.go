@@ -98,7 +98,7 @@ func run(r *task.Run, exec docker.ExecFunc) error {
 	if user != "" {
 		argv = append(argv, "--user="+user)
 	}
-	if envFile != "" {
+	if envFile != "" && !r.CheckOnly { // nothing runs: the values need not reach the disk
 		p, err := c.TempFile("env", []byte(envFile))
 		if err != nil {
 			return err

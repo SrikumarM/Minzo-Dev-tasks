@@ -116,6 +116,7 @@ steps:
 ## Notes
 
 - At least one kind must be selected, or the step fails. A second run usually reports changed=false.
+- The kinds are pruned in the order containers, images, networks, volumes, build cache. When one prune fails, the step fails, and the outputs still list what the earlier prunes removed.
 - Images are only untagged (dangling) ones unless imagesFilters holds dangling=false, which also removes tagged images no container uses.
 - Volumes are only anonymous ones unless volumesFilters holds all=true. Without it the task refuses a CLI or daemon older than API 1.42, where named volumes would go too.
 - The space numbers come from the totals the CLI prints, which are rounded, so they are close, not exact. Networks have no space number.

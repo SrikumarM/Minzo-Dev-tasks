@@ -52,4 +52,4 @@ notes:
   - Docker cannot remove a config that a service uses, so replacing one in use fails. Use rollingVersions for those. Before a replace the task creates a spare copy to check that Docker takes the new config, so a refused one leaves the old config in place.
   - A config made elsewhere has no hash label, so its data is not compared and a warning says so. Set force true to replace it.
   - The data must be under 1000 KiB, or 500 KiB on older daemons. It goes to docker on standard input. Config data is not secret, so use DockerSecret for passwords.
-  - With rollingVersions, absent removes every version and fails on one a service still uses. The cleanup of old versions instead keeps one in use, with a warning.
+  - With rollingVersions, absent removes every version a service does not use, and then fails, naming each one still in use. The cleanup of old versions instead keeps one in use, with a warning.

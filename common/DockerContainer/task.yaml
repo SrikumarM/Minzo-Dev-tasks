@@ -118,7 +118,7 @@ inputs:
   - name: mounts
     type: multiLine
     label: Mounts
-    helpMarkDown: 'A YAML list of mounts, each with target and type (volume, bind, tmpfs, npipe, cluster, image) and any of source, readOnly, consistency, propagation, nonRecursive, readOnlyNonRecursive, readOnlyForceRecursive, createMountpoint, noCopy, labels, volumeDriver, volumeOptions, subpath, tmpfsSize, tmpfsMode. Credential-like volumeOptions values (such as a cifs password) are masked, but reach the docker CLI command line, where other local users can see them in the process list (the step warns of it). gwPriority, image mounts and createMountpoint need a newer docker CLI than some agents have. Example: - {type: bind, source: /srv/www, target: /usr/share/nginx/html, readOnly: true}'
+    helpMarkDown: 'A YAML list of mounts, each with target and type (volume, bind, tmpfs, npipe, cluster, image) and any of source, readOnly, consistency, propagation, nonRecursive, readOnlyNonRecursive, readOnlyForceRecursive, createMountpoint, noCopy, labels, volumeDriver, volumeOptions, subpath, tmpfsSize, tmpfsMode. Credential-like volumeOptions values (such as a cifs password) are masked, but reach the docker CLI command line, where other local users can see them in the process list (the step warns of it). Image mounts and createMountpoint need a newer docker CLI than some agents have. Example: - {type: bind, source: /srv/www, target: /usr/share/nginx/html, readOnly: true}'
   - name: volumeDriver
     type: string
     label: Volume driver
@@ -138,7 +138,7 @@ inputs:
   - name: networks
     type: multiLine
     label: Networks
-    helpMarkDown: 'A YAML list of networks to connect, each a name or a mapping with name and any of ipv4Address, ipv6Address, aliases, links, macAddress, driverOpts, gwPriority. Example: - {name: app, aliases: [web]}. Only networks listed are compared; with comparisons networks=strict the container leaves the others. Credential-like driverOpts values are masked, but reach the docker CLI command line, where other local users can see them in the process list (the step warns of it).'
+    helpMarkDown: 'A YAML list of networks to connect, each a name or a mapping with name and any of ipv4Address, ipv6Address, aliases, links, macAddress, driverOpts, gwPriority (which needs a newer docker CLI than some agents have). Example: - {name: app, aliases: [web]}. Only networks listed are compared; with comparisons networks=strict the container leaves the others. Credential-like driverOpts values are masked, but reach the docker CLI command line, where other local users can see them in the process list (the step warns of it).'
   - name: macAddress
     type: string
     label: MAC address

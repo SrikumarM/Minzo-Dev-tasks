@@ -12,6 +12,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strings"
 	"testing"
@@ -577,6 +578,27 @@ func TestOutputs(t *testing.T) {
 	b, err := os.ReadFile(f)
 	if err != nil || !strings.Contains(string(b), `"svc199"`) {
 		t.Errorf("result file %s: %v", f, err)
+	}
+	// Every output the step sets, at every size, is declared in task.yaml: a list over its cap with the whole
+	// result under the json cap makes infoout.Write set json too.
+	yml, err := os.ReadFile("task.yaml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	outs := string(yml[strings.Index(string(yml), "\noutputs:"):])
+	d = newDaemon()
+	for i := 0; i < 200; i += 10 {
+		for j := i; j < i+10; j++ {
+			s := fmt.Sprintf("svc%03d", j)
+			d.services = append(d.services, s)
+			d.hash[s] = "h1"
+		}
+		_, log, err = try(t, d, map[string]string{"PROJECTSRC": "@"}, false)
+		for _, m := range regexp.MustCompile(`variable=(\w+);isOutput=true`).FindAllStringSubmatch(log, -1) {
+			if !strings.Contains(outs, "\n  - name: "+m[1]+"\n") {
+				t.Fatalf("%d services: the output %s is not declared (%v)", i+10, m[1], err)
+			}
+		}
 	}
 	// Absent: empty lists.
 	_, log, _ = try(t, d, map[string]string{"PROJECTSRC": "@", "STATE": "absent"}, false)

@@ -40,6 +40,15 @@ func run(exec docker.ExecFunc) error {
 	if err != nil {
 		return err
 	}
+	var svc struct {
+		ID   string
+		Spec struct{ Name string }
+	}
+	_ = json.Unmarshal(raw, &svc)
+	// Docker also matches an ID prefix: that is another service, not the one named.
+	if found && svc.ID != name && !strings.EqualFold(svc.Spec.Name, name) {
+		found = false
+	}
 	out := json.RawMessage("null")
 	if found {
 		out = redact(raw)

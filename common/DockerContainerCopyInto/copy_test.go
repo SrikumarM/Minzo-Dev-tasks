@@ -267,6 +267,13 @@ func TestFollow(t *testing.T) {
 			t.Errorf("%v: %s is %+v, want owner %d:%d", tc.in, tc.path, f, tc.uid, tc.gid)
 		}
 	}
+	// Without mode the file a followed link leads to keeps its own mode too.
+	b.files["/usr/bin/entry.sh"] = file{typ: tar.TypeReg, data: "#!/bin/sh", mode: 0o750}
+	b.f.Changes = nil
+	twice(t, b, map[string]string{"CONTAINER": "web", "CONTENT": "new", "CONTAINERPATH": "/etc/app.conf", "FOLLOW": "true"})
+	if f := b.files["/usr/bin/entry.sh"]; f.data != "new" || f.mode != 0o750 {
+		t.Errorf("followed without mode: %+v, want mode 0750", f)
+	}
 	b.files["/etc/loop"] = file{typ: tar.TypeSymlink, link: "/etc/loop"}
 	if _, _, err := try(t, b, map[string]string{"CONTAINER": "web", "CONTENT": "x", "CONTAINERPATH": "/etc/loop", "FOLLOW": "true"}, false); err == nil || !strings.Contains(err.Error(), "symbolic links") {
 		t.Errorf("loop: %v", err)

@@ -262,6 +262,10 @@ func TestRegistrySignIn(t *testing.T) {
 	if _, _, err := try(t, d, conn, false); err == nil || !strings.Contains(err.Error(), "set dockerHost and the TLS inputs") || len(d.f.Changes) != 0 || len(d.logins) != 0 {
 		t.Errorf("tcp context: %v %q", err, d.logins)
 	}
+	// checkOnly refuses the same context the real run would, without signing in.
+	if _, _, err := try(t, d, conn, true); err == nil || !strings.Contains(err.Error(), "set dockerHost and the TLS inputs") || len(d.logins) != 0 {
+		t.Errorf("tcp context in checkOnly: %v %q", err, d.logins)
+	}
 }
 
 func with(m map[string]string, kv ...string) map[string]string {

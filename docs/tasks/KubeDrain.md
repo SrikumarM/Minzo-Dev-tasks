@@ -54,7 +54,7 @@ Read an output in a later step of the job as `$(<step name>.<output>)`; the step
 | Output | What it holds |
 |---|---|
 | `changed` | true when the step drained, cordoned or uncordoned the node (or, with checkOnly, would have); false when it was already that way. |
-| `result` | One line on what happened, such as node worker-2 drained, 4 pods removed, or node worker-2 is already uncordoned. |
+| `result` | One line on what happened, such as node worker-2 drained, 4 pods removed, or node worker-2 is already uncordoned. With checkOnly it says what would happen, such as node worker-2 would be drained, 4 pods to remove. |
 
 ## Examples
 
@@ -116,8 +116,8 @@ steps:
 - disableEviction deletes pods directly and skips PodDisruptionBudget checks.
 - podSelectors take one selector per line; a pod must match every line.
 - waitTimeout empty or 0 waits as long as the drain takes. Both seconds inputs accept 0 to one year.
-- With checkOnly the result line still reads as if the change was made, though nothing changed.
 - A missing node fails the step.
+- A token over plain http is refused, for an http host with apiKey and for a token connection with an http URL, except to this machine (such as http://localhost).
 
 ---
 

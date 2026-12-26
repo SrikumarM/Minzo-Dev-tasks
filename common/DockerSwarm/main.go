@@ -137,7 +137,7 @@ func read() (in inputs, err error) {
 		return in, err
 	}
 	if in.subnetSize < 0 || in.subnetSize > 32 {
-		return in, fmt.Errorf("the input subnetSize is %d, not 1 to 32", in.subnetSize)
+		return in, fmt.Errorf("the input subnetSize is %d, not 1 to 32 (or 0 for Docker's default)", in.subnetSize)
 	}
 	in.ints = map[string]int64{}
 	for _, s := range settings {
@@ -284,6 +284,9 @@ func leave(r *task.Run, c *docker.Client, in inputs, info swarmInfo) error {
 	}
 	if _, err := c.Run(r, "leave the swarm", cmdrun.Cmd{Argv: argv}); err != nil {
 		return err
+	}
+	if r.CheckOnly { // the node has not left: the outputs stay as they are now, as with the other states
+		return outputs(c, in, info, info.LocalNodeState == "active" && info.ControlAvailable)
 	}
 	return outputs(c, in, swarmInfo{LocalNodeState: "inactive"}, false)
 }

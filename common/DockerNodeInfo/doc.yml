@@ -39,6 +39,6 @@ examples:
 notes:
   - self wins over name.
   - Reading every node takes one docker node inspect, whose output may be at most 1 MiB. On a large swarm, name the nodes.
-  - A node named twice is listed twice.
+  - A node named twice, or by its hostname and its ID, is listed once. A name that only matches the start of a node ID counts as not in the swarm.
   - checkOnly is not an input, because the task changes nothing.
   - With tls but not validateCerts the daemon's certificate is not checked, and the step logs a warning.

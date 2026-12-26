@@ -54,6 +54,11 @@ func (d *daemon) reply(args []string) (cmdrun.Result, error) {
 					out, found = append(out, `{"Description":{"Hostname":"`+n+`"},"ID":"id-`+n+`"}`), true
 				}
 			}
+			for _, n := range d.nodes { // as the daemon: an ID prefix also matches
+				if !found && strings.HasPrefix("id-"+n, a) {
+					out, found = append(out, `{"Description":{"Hostname":"`+n+`"},"ID":"id-`+n+`"}`), true
+				}
+			}
 			if !found {
 				return fail("Error response from daemon: node " + a + " not found")
 			}
@@ -100,6 +105,8 @@ func TestRun(t *testing.T) {
 		{"all", []string{"m1", "w1"}, nil, `[{"Description":{"Hostname":"m1"},"ID":"id-m1"},{"Description":{"Hostname":"w1"},"ID":"id-w1"}]`, ""},
 		{"none", nil, nil, `[]`, ""},
 		{"names with a missing one", []string{"m1", "w1"}, map[string]string{"NAME": "w1, nope\nid-m1"}, `[{"Description":{"Hostname":"w1"},"ID":"id-w1"},{"Description":{"Hostname":"m1"},"ID":"id-m1"}]`, ""},
+		{"a node named twice is listed once", []string{"m1", "w1"}, map[string]string{"NAME": "w1, id-w1\nw1"}, `[{"Description":{"Hostname":"w1"},"ID":"id-w1"}]`, ""},
+		{"an ID prefix is not the node", []string{"m1", "w1"}, map[string]string{"NAME": "id-w"}, `[]`, ""},
 		{"self", []string{"m1", "w1"}, map[string]string{"SELF": "true"}, `[{"Description":{"Hostname":"m1"},"ID":"id-m1"}]`, ""},
 		{"self wins over name", []string{"m1", "w1"}, map[string]string{"NAME": "w1", "SELF": "true"}, `[{"Description":{"Hostname":"m1"},"ID":"id-m1"}]`, ""},
 	}

@@ -76,8 +76,8 @@ func run(r *task.Run, exec docker.ExecFunc) error {
 	after, afterFound := before, found
 	if need {
 		var env []string
-		if lg != nil && !r.CheckOnly {
-			if env, err = lg.signIn(c); err != nil {
+		if lg != nil {
+			if env, err = lg.signIn(c, r.CheckOnly); err != nil {
 				return err
 			}
 		}
@@ -199,8 +199,9 @@ func plainTCP() error {
 }
 
 // signIn signs in to the registry in a docker config folder of the step's own, and returns the
-// environment the pull needs to use it and to reach the same daemon as the other commands.
-func (l *login) signIn(c *docker.Client) ([]string, error) {
+// environment the pull needs to use it and to reach the same daemon as the other commands. With checkOnly it
+// only checks the current context, so a check fails where the real run would.
+func (l *login) signIn(c *docker.Client, checkOnly bool) ([]string, error) {
 	var env []string
 	// A new DOCKER_CONFIG hides the agent user's current context: name its host instead.
 	if task.Input("dockerHost") == "" && strings.TrimSpace(os.Getenv("DOCKER_HOST")) == "" {
@@ -220,6 +221,9 @@ func (l *login) signIn(c *docker.Client) ([]string, error) {
 		if h != "" {
 			env = append(env, "DOCKER_HOST="+h)
 		}
+	}
+	if checkOnly {
+		return env, nil
 	}
 	if os.Getenv("DOCKER_CERT_PATH") == "" { // keep the default TLS files of the user's own config folder
 		dir := os.Getenv("DOCKER_CONFIG")

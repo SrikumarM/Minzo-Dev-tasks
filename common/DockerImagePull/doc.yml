@@ -56,9 +56,9 @@ examples:
             diff: true
         - bash: test -n "$(worker.imageId)"
 notes:
-  - The image must be on the registry connection's host (Docker Hub for a name without a host), else the step fails before any pull. The connection needs a username and a password or token, which is masked in the log.
+  - The image must be on the registry connection's host (Docker Hub for a name without a host), else the step fails before any pull. The connection needs a username and a password or token, which is masked in the log. Its URL is a host (taken as https) or an https:// URL; an http:// URL is refused unless its host is localhost or a loopback address, as the sign-in would send the password in clear text.
   - With registry, a tcp:// daemon that is not on this machine must use TLS (tls, validateCerts, the TLS files or DOCKER_TLS_VERIFY), as the password goes to the daemon. A daemon without TLS is refused.
-  - With registry and no dockerHost, the host of the agent user's current docker context is used. An ssh:// or tcp:// context host is refused in a real run; set dockerHost and the TLS inputs instead.
+  - With registry and no dockerHost, the host of the agent user's current docker context is used. An ssh:// or tcp:// context host is refused, with checkOnly too; set dockerHost and the TLS inputs instead.
   - checkOnly does not sign in or ask the registry, so with pull always it always reports changed true.
   - A full image ID as the name is refused, as a pull needs a name. A tag or digest in the name wins over the tag input.
   - timeout is 0 (no limit) by default, as pulling a big image can take long.

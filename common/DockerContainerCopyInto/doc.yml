@@ -55,6 +55,6 @@ notes:
   - A second run with the same file reports changed=false. Force always writes on every run; whenMissing leaves anything already there as it is.
   - The folder of containerPath must exist in the container, and a folder at containerPath itself fails the step.
   - Content is masked in the log. The diff shows size, mode and owner, never the content or its hash.
-  - Without ownerId and groupId the file gets the container's user (root when it sets none). A named user needs the container running, so the task can ask it for the IDs. A followed link keeps the owner of the file it points to.
+  - Without ownerId and groupId the file gets the container's user (root when it sets none). A named user needs the container running, so the task can ask it for the IDs. A followed link keeps the owner of the file it points to, and its mode when mode is empty.
   - On a Windows agent the mode of a file from path is 0644 unless mode is given.
   - The whole file is held in memory while it is copied, so very large files need a lot of agent memory.

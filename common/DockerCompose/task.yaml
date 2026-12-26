@@ -185,6 +185,7 @@ outputs:
   - name: containers
   - name: images
   - name: actions
+  - name: json
   - name: resultFile
 execution:
   process:

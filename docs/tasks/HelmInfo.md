@@ -108,9 +108,9 @@ steps:
 - A missing release does not fail the step. exists is false, json is null, and status and revision are not set.
 - Empty releaseState looks at deployed and failed releases only, as helm list does. Use all to look everywhere.
 - The result file holds values and manifests in clear text. Do not print it in the log.
-- Values, notes, manifest and hooks are each cut at 1 MiB, with a warning. Values cut there are stored as an empty object.
-- releaseName must be a valid release name of at most 53 characters; the namespace a valid namespace name.
-- checkOnly does not exist here, because the task changes nothing.
+- Values, notes, manifest and hooks are each cut at 1 MiB, with a warning. Values cut there are left out, stored as null with a second warning; a release given no values has an empty object.
+- releaseName must be a valid release name of at most 53 characters; the namespace a valid namespace name. checkOnly does not exist here, because the task changes nothing.
+- A token over plain http is refused, for an http host with apiKey and for a token connection with an http URL, except to this machine (such as http://localhost).
 
 ---
 

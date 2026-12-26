@@ -421,6 +421,24 @@ func TestErrors(t *testing.T) {
 	}
 }
 
+// A later prune that fails still leaves the outputs of what the earlier ones removed.
+func TestLaterPruneFails(t *testing.T) {
+	h := newHost()
+	h.f.Reply = func(args []string) (cmdrun.Result, error) {
+		if strings.Contains(strings.Join(args, " "), "image prune") {
+			return cmdrun.Result{RC: 1, Stderr: "Error response from daemon: a prune operation is already running"}, errors.New("exit 1")
+		}
+		return h.reply(args)
+	}
+	r, log, err := try(t, h, map[string]string{"CONTAINERS": "true", "IMAGES": "true"}, false)
+	if err == nil || !strings.Contains(err.Error(), "already running") || !r.Changed {
+		t.Fatalf("%v %v", err, r.Changed)
+	}
+	if res := jsonOut(t, log); len(res.Containers) == 0 || res.Images == nil || !strings.Contains(log, "variable=containersSpaceReclaimed;isOutput=true]1500000") {
+		t.Errorf("outputs after the failure %+v\n%s", res, log)
+	}
+}
+
 func TestOldVolumeAPI(t *testing.T) {
 	for _, api := range []string{"1.41 1.47", "1.47 1.40", "", "x y"} {
 		for _, checkOnly := range []bool{false, true} {

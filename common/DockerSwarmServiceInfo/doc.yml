@@ -40,7 +40,7 @@ examples:
             name: web
         - bash: jq '.Spec.TaskTemplate.ContainerSpec.Image' "$(svc.resultFile)"
 notes:
-  - name may be a service name or ID.
+  - name may be a service name or a full ID. A name that only matches the start of a service ID counts as missing.
   - checkOnly makes no difference, because the task changes nothing.
   - The JSON never holds Env values or driver option values. Change the service with DockerSwarmService, not from this output.
   - With tls but not validateCerts the daemon's certificate is not checked, and the step logs a warning.

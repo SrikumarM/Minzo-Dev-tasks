@@ -12,7 +12,7 @@ needs: >-
 outputs:
   changed: true when the step created, joined, left or updated the swarm, rotated the CA or a token, or removed a node (or, with checkOnly, would have); false otherwise.
   swarmFacts: The swarm's cluster facts from docker info, as compact JSON. Driver option values, Env values and labels that look like credentials are shown as (hidden), and URLs lose their user and query. Empty when the node is not a manager or is in no swarm.
-  nodeId: The ID of this node in the swarm, after the change. Empty when the node is in no swarm, for example after absent.
+  nodeId: The ID of this node in the swarm, after the change (with checkOnly, as it is now). Empty when the node is in no swarm, for example after absent.
   workerJoinToken: With returnTokens on a manager, the worker join token as a secret output. Not set otherwise.
   managerJoinToken: With returnTokens on a manager, the manager join token as a secret output. Not set otherwise.
   unlockKey: With returnTokens on a manager whose managers are locked, the unlock key as a secret output. Not set otherwise.

@@ -51,12 +51,12 @@ func TestFull(t *testing.T) {
 
 func TestServerHostAndPlatform(t *testing.T) {
 	for in, want := range map[string]string{"https://registry.example.com/v2/": "registry.example.com", "registry.example.com:5000": "registry.example.com:5000",
-		"https://index.docker.io/v1/": "docker.io", "Docker.io": "docker.io"} {
+		"https://index.docker.io/v1/": "docker.io", "Docker.io": "docker.io", "http://localhost:5000": "localhost:5000", "http://127.0.0.1:5000/v2/": "127.0.0.1:5000"} {
 		if got, err := ServerHost(in); err != nil || got != want {
 			t.Errorf("ServerHost(%q) = %q %v", in, got, err)
 		}
 	}
-	for _, bad := range []string{"", "https://user:Zq9@r.example.com", "https://", "r.example.com:x", "a b", "https://u:Zq9 w@r"} {
+	for _, bad := range []string{"", "https://user:Zq9@r.example.com", "https://", "r.example.com:x", "a b", "https://u:Zq9 w@r", "http://registry.example.com", "http://127.0.0.1.example.com", "ftp://registry.example.com"} {
 		if _, err := ServerHost(bad); err == nil {
 			t.Errorf("ServerHost(%q) passed", bad)
 		} else if strings.Contains(err.Error(), "Zq9") {

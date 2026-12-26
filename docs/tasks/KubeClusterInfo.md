@@ -99,6 +99,7 @@ steps:
 
 - connection cannot go with kubeconfig, host, apiKey or the certificate inputs. context needs a kubeconfig, not a token connection or host.
 - A token or a key given as PEM text is masked and goes only into a private temporary kubeconfig that the step removes.
+- A token over plain http is refused, for an http host with apiKey and for a token connection with an http URL, except to this machine (such as http://localhost).
 - Read resultFile, not json, for a full cluster. Over 16 KiB the json output is not set.
 - checkOnly makes no difference, because the task changes nothing.
 
